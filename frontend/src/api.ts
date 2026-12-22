@@ -1,0 +1,153 @@
+import { CartState, Dish, EvalSummary, Order, OrderPreview, Restaurant, ToolTraceEntry, User, UserProfile } from './types';
+
+const TOKEN_KEY = 'twiggy_genie_token';
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options.headers as Record<string, string>) || {}),
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  const res = await fetch(path, { ...options, headers });
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === 'string') message = body.detail;
+      else if (body.detail?.message) message = `${body.detail.code}: ${body.detail.message}`;
+      else if (body.error) message = body.error;
+    } catch {
+      // ignore json parse errors
+    }
+    throw new Error(message);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+export const api = {
+  login: (email: string, password: string) =>
+    request<{ access_token: string; user: User }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  register: (payload: { email: string; password: string; full_name: string; diet: string; allergens: string[]; city: string; default_budget?: number }) =>
+    request<{ access_token: string; user: User }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  me: () => request<User>('/api/auth/me'),
+  updateProfile: (payload: Partial<UserProfile>) =>
+    request<UserProfile>('/api/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  stats: () =>
+    request<{
+      total_restaurants: number;
+      open_restaurants: number;
+      closed_restaurants: number;
+      total_dishes: number;
+      jain_dishes: number;
+      cities: string[];
+      cuisines: string[];
+    }>('/api/restaurants/stats'),
+  restaurants: (params: Record<string, string | number | boolean | undefined>) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== '' && v !== null) qs.set(k, String(v));
+    });
+    return request<{ count: number; restaurants: Restaurant[] }>(`/api/restaurants?${qs.toString()}`);
+  },
+  menu: (restaurantId: string) =>
+    request<{ restaurant: Restaurant; dishes: Dish[]; user_diet: string; user_allergens: string[] }>(
+      `/api/restaurants/${restaurantId}/menu`
+    ),
+  cart: () => request<CartState>('/api/cart'),
+  addToCart: (dish_id: string, quantity = 1) =>
+    request<CartState>('/api/cart/items', {
+      method: 'POST',
+      body: JSON.stringify({ dish_id, quantity }),
+    }),
+  updateCartItem: (dish_id: string, quantity: number) =>
+    request<CartState>(`/api/cart/items/${dish_id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ quantity }),
+    }),
+  clearCart: () => request<CartState>('/api/cart', { method: 'DELETE' }),
+  previewOrder: () => request<OrderPreview>('/api/orders/preview', { method: 'POST', body: JSON.stringify({}) }),
+  placeOrder: (confirmation_id: string, high_value_confirmed = false) =>
+    request<Order>('/api/orders', {
+      method: 'POST',
+      body: JSON.stringify({ confirmation_id, high_value_confirmed }),
+    }),
+  orders: () => request<Order[]>('/api/orders'),
+  cancelOrder: (orderId: string, reason = 'User requested cancellation') =>
+    request<Order>(`/api/orders/${orderId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  chat: (payload: { message: string; conversation_id?: string | null; confirmation_id?: string | null; high_value_confirmed?: boolean }) =>
+    request<{
+      conversation_id: string;
+      reply: string;
+      tool_trace: ToolTraceEntry[];
+      metadata: Record<string, unknown>;
+      pending_confirmation_id: string | null;
+      awaiting_high_value_confirm: boolean;
+    }>('/api/agent/chat', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  chatStream: async (
+    payload: { message: string; conversation_id?: string | null; confirmation_id?: string | null; high_value_confirmed?: boolean },
+    onEvent: (event: Record<string, unknown>) => void
+  ): Promise<void> => {
+    const token = getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetch('/api/agent/chat/stream', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !res.body) {
+      throw new Error(`Streaming request failed (${res.status})`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop() || '';
+      for (const chunk of parts) {
+        const line = chunk.split('\n').find((l) => l.startsWith('data: '));
+        if (!line) continue;
+        try {
+          onEvent(JSON.parse(line.slice(6)));
+        } catch {
+          // ignore malformed keepalive
+        }
+      }
+    }
+  },
+  evalResults: () => request<EvalSummary>('/api/eval/results'),
+};

@@ -1,0 +1,62 @@
+[
+  {
+    "flow": "Login & authentication",
+    "status": "PASS",
+    "detail": "Signed in as demo@twiggygenie.local; dashboard loaded 120 restaurants"
+  },
+  {
+    "flow": "Restaurant city filter",
+    "status": "PASS",
+    "detail": "Switched city dropdown to Mumbai and fetched filtered restaurants"
+  },
+  {
+    "flow": "Menu loading + dietary/allergen filter badges",
+    "status": "PASS",
+    "detail": "safe_btns=True, blocked_badges=True"
+  },
+  {
+    "flow": "Blocked allergen/diet item rejected in UI",
+    "status": "PASS",
+    "detail": "Clicked Test Block; guardrail error toast displayed"
+  },
+  {
+    "flow": "Add safe item & live cart",
+    "status": "PASS",
+    "detail": "Item added and displayed in Live Cart with subtotal/delivery/tax"
+  },
+  {
+    "flow": "Order preview under budget",
+    "status": "PASS",
+    "detail": "confirmation_id generated and Approve button shown"
+  },
+  {
+    "flow": "Order placement & live SSE tracking",
+    "status": "PASS",
+    "detail": "Order placed, redirected to Orders tab, SSE live connected"
+  },
+  {
+    "flow": "Order cancellation",
+    "status": "PASS",
+    "detail": "Order transitioned to CANCELLED via UI"
+  },
+  {
+    "flow": "Automatic budget rejection on preview (qty=2 > \u20b9500)",
+    "status": "PASS",
+    "detail": "Preview rejected with BUDGET_EXCEEDED toast for demo budget=\u20b9500"
+  },
+  {
+    "flow": "Remove/clear cart items",
+    "status": "PASS",
+    "detail": "Cart cleared cleanly"
+  },
+  {
+    "flow": "Desktop 1440px layout (no overflow)",
+    "status": "PASS",
+    "detail": "scrollWidth>innerWidth=False"
+  },
+  {
+    "flow": "Mobile 390px layout & navigation",
+    "status": "PASS",
+    "detail": "overflow=False, mobile_nav=flex"
+  }
+]

@@ -1,0 +1,95 @@
+from functools import lru_cache
+from pathlib import Path
+from typing import List
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(PROJECT_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Database
+    DATABASE_URL: str = "postgresql+asyncpg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie"
+    SYNC_DATABASE_URL: str = "postgresql+psycopg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie"
+
+    # Dataset & reports
+    DATASET_PATH: str = str(PROJECT_ROOT / "dataset")
+    REPORTS_DIR: str = str(PROJECT_ROOT / "reports")
+
+    # Security
+    JWT_SECRET_KEY: str = "dev-twiggy-genie-secret-change-in-production-9f8e7d6c5b4a"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 1440
+    CONFIRMATION_TTL_SECONDS: int = 600
+    HIGH_VALUE_THRESHOLD_INR: int = 2000
+
+    # Services
+    API_HOST: str = "0.0.0.0"
+    API_PORT: int = 8000
+    MCP_HOST: str = "0.0.0.0"
+    MCP_PORT: int = 8001
+    MCP_SERVER_URL: str = "http://127.0.0.1:8001/mcp"
+    API_BASE_URL: str = "http://127.0.0.1:8000"
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Simulator
+    ENABLE_EMBEDDED_SIMULATOR: bool = True
+    SIMULATOR_INTERVAL_SECONDS: int = 8
+
+    # LLM
+    LLM_PROVIDER: str = "auto"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_MAX_TOOL_ITERATIONS: int = 8
+    GEMINI_TIMEOUT_SECONDS: int = 30
+    GEMINI_MAX_HISTORY_MESSAGES: int = 16
+    GEMINI_ALLOW_FALLBACK_ON_ERROR: bool = False
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = "claude-3-5-sonnet-20241022"
+
+    # Commerce pricing defaults
+    DELIVERY_FEE_BASE_INR: int = 29
+    TAX_RATE: float = 0.05
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def active_llm_provider(self) -> str:
+        prov = (self.LLM_PROVIDER or "auto").strip().lower()
+        if prov == "auto":
+            if self.GEMINI_API_KEY.strip():
+                return "gemini"
+            return "local"
+        return prov
+
+    def validate_llm_config(self) -> list[str]:
+        """Validate LLM configuration at startup and return human-readable issues."""
+        issues: list[str] = []
+        prov = (self.LLM_PROVIDER or "auto").strip().lower()
+        if prov not in {"auto", "gemini", "local", "openai", "anthropic"}:
+            issues.append(f"Unsupported LLM_PROVIDER='{self.LLM_PROVIDER}'. Expected one of: auto, gemini, local.")
+        if prov == "gemini":
+            if not self.GEMINI_API_KEY.strip():
+                issues.append("LLM_PROVIDER=gemini requires a non-empty GEMINI_API_KEY.")
+            if not self.GEMINI_MODEL.strip():
+                issues.append("LLM_PROVIDER=gemini requires a non-empty GEMINI_MODEL.")
+        if prov in {"openai", "anthropic"}:
+            issues.append(
+                f"LLM_PROVIDER={prov} is reserved in configuration but not yet implemented in the agent runtime; use 'gemini' or 'local'."
+            )
+        return issues
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

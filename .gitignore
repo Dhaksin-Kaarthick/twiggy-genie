@@ -1,0 +1,31 @@
+# Environment & secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Original competition dataset (keep local; do not commit without checking redistribution permissions)
+dataset/*.json
+dataset/*.csv
+!dataset/README.md
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Vite
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Logs & temporary files
+*.log
+tmp/
+.DS_Store
