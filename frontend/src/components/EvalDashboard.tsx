@@ -1,5 +1,6 @@
 import { Activity, CheckCircle2, Clock, ShieldCheck, Wrench, XCircle } from 'lucide-react';
 import { EvalSummary } from '../types';
+import { LeafAccent } from './Botanicals';
 
 interface Props {
   summary: EvalSummary | null;
@@ -8,92 +9,159 @@ interface Props {
 export default function EvalDashboard({ summary }: Props) {
   if (!summary) {
     return (
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center text-slate-400 text-sm">
-        Evaluation report not loaded yet. Run <code className="text-orange-300">backend/eval/run_eval.py</code> to populate real metrics.
+      <div className="bg-white border border-[#E9EDE5] rounded-3xl p-12 text-center text-[#858B80] text-sm shadow-card">
+        Evaluation report not loaded yet. Run{' '}
+        <code className="px-1.5 py-0.5 rounded bg-[#E9F2E3] text-[#355C36]">
+          backend/eval/run_eval.py
+        </code>{' '}
+        to populate real metrics.
       </div>
     );
   }
 
   const cards = [
-    { label: 'Task Success Rate', value: `${summary.task_success_rate}%`, sub: `${summary.passed_intents} / ${summary.total_intents} intents`, color: 'text-emerald-400' },
-    { label: 'Allergen Violations', value: String(summary.allergen_violations), sub: 'Target: 0', color: summary.allergen_violations === 0 ? 'text-emerald-400' : 'text-red-400' },
-    { label: 'Dietary Violations', value: String(summary.dietary_violations), sub: 'Target: 0', color: summary.dietary_violations === 0 ? 'text-emerald-400' : 'text-red-400' },
-    { label: 'Budget Violations', value: String(summary.budget_violations), sub: 'Target: 0', color: summary.budget_violations === 0 ? 'text-emerald-400' : 'text-red-400' },
-    { label: 'Confirmation Violations', value: String(summary.confirmation_violations), sub: 'Target: 0', color: summary.confirmation_violations === 0 ? 'text-emerald-400' : 'text-red-400' },
-    { label: 'Avg Tool Calls', value: String(summary.avg_tool_calls), sub: 'Per intent', color: 'text-sky-400' },
-    { label: 'Avg Latency', value: `${summary.avg_latency_ms} ms`, sub: summary.mcp_transport, color: 'text-orange-400' },
-    { label: 'Est. LLM Cost', value: `$${summary.total_estimated_cost_usd.toFixed(4)}`, sub: `Provider: ${summary.llm_provider}`, color: 'text-violet-400' },
+    {
+      label: 'Task Success Rate',
+      value: `${summary.task_success_rate}%`,
+      sub: `${summary.passed_intents} / ${summary.total_intents} intents`,
+      ok: summary.task_success_rate >= 90,
+    },
+    {
+      label: 'Allergen Violations',
+      value: String(summary.allergen_violations),
+      sub: 'Target: 0',
+      ok: summary.allergen_violations === 0,
+    },
+    {
+      label: 'Dietary Violations',
+      value: String(summary.dietary_violations),
+      sub: 'Target: 0',
+      ok: summary.dietary_violations === 0,
+    },
+    {
+      label: 'Budget Violations',
+      value: String(summary.budget_violations),
+      sub: 'Target: 0',
+      ok: summary.budget_violations === 0,
+    },
+    {
+      label: 'Confirmation Violations',
+      value: String(summary.confirmation_violations),
+      sub: 'Target: 0',
+      ok: summary.confirmation_violations === 0,
+    },
+    {
+      label: 'Avg Tool Calls',
+      value: String(summary.avg_tool_calls),
+      sub: 'Per intent',
+      ok: true,
+    },
+    {
+      label: 'Avg Latency',
+      value: `${summary.avg_latency_ms} ms`,
+      sub: summary.mcp_transport,
+      ok: true,
+    },
+    {
+      label: 'Est. LLM Cost',
+      value: `$${summary.total_estimated_cost_usd.toFixed(4)}`,
+      sub: `Provider: ${summary.llm_provider}`,
+      ok: true,
+    },
   ];
 
   return (
-    <div className="space-y-5">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <Activity className="w-5 h-5 text-orange-400" />
-            <h2 className="text-base font-semibold text-white">Evaluation Suite Results ({summary.total_intents} Competition Intents)</h2>
+    <div className="space-y-6">
+      <div className="rounded-4xl bg-[#DCEFD0] px-6 sm:px-10 py-8 sm:py-10 relative overflow-hidden">
+        <LeafAccent className="w-44 h-44 absolute -right-6 -top-8 opacity-75" />
+        <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <div className="text-xs text-[#355C36]/80 font-medium mb-2">Home &nbsp;/&nbsp; Evaluation</div>
+            <h1 className="font-display font-light text-3xl sm:text-4xl text-[#30362F]">
+              Safety &amp; <span className="font-medium text-[#355C36]">Evaluation Report</span>
+            </h1>
+            <p className="text-sm text-[#355C36]/85 mt-2 leading-relaxed">{summary.methodology}</p>
           </div>
-          <span className="text-xs text-slate-400 font-mono">
+          <span className="inline-flex items-center gap-1.5 text-xs bg-white/80 border border-white rounded-full px-3.5 py-1.5 text-[#355C36] font-mono">
+            <Activity className="w-3.5 h-3.5 text-[#75B64A]" />
             {new Date(summary.generated_at).toLocaleString()}
           </span>
         </div>
-        <p className="text-xs text-slate-400 leading-relaxed mb-4">{summary.methodology}</p>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {cards.map((c) => (
-            <div key={c.label} className="bg-slate-950 border border-slate-800 rounded-xl p-3.5">
-              <div className="text-[11px] text-slate-400 mb-1">{c.label}</div>
-              <div className={`text-2xl font-bold ${c.color}`}>{c.value}</div>
-              <div className="text-[10px] text-slate-500 mt-0.5">{c.sub}</div>
-            </div>
-          ))}
-        </div>
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 overflow-x-auto">
-        <div className="flex items-center gap-2 mb-3">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <h3 className="text-sm font-semibold text-white">Per-Intent Verification Matrix</h3>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {cards.map((c) => (
+          <div
+            key={c.label}
+            className="bg-white border border-[#E9EDE5] rounded-3xl p-5 shadow-card"
+          >
+            <div className="text-xs text-[#858B80] mb-1.5">{c.label}</div>
+            <div className={`font-display text-2xl sm:text-3xl font-semibold ${c.ok ? 'text-[#355C36]' : 'text-[#A44636]'}`}>
+              {c.value}
+            </div>
+            <div className="text-[11px] text-[#858B80] mt-1">{c.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="bg-white border border-[#E9EDE5] rounded-3xl p-5 sm:p-7 shadow-card overflow-x-auto">
+        <div className="flex items-center gap-2.5 mb-4">
+          <div className="w-8 h-8 rounded-xl bg-[#E9F2E3] text-[#355C36] flex items-center justify-center">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+          <h3 className="font-display text-base font-medium text-[#30362F]">
+            Per-Intent Verification Matrix ({summary.total_intents} Competition Intents)
+          </h3>
         </div>
-        <table className="w-full text-xs text-left">
-          <thead className="text-slate-400 border-b border-slate-800">
+        <table className="w-full text-xs text-left min-w-[680px]">
+          <thead className="text-[#858B80] border-b border-[#E9EDE5]">
             <tr>
-              <th className="py-2 pr-3">#</th>
-              <th className="py-2 pr-3">City / Diet</th>
-              <th className="py-2 pr-3">User Intent</th>
-              <th className="py-2 pr-3">Tools</th>
-              <th className="py-2 pr-3">Preview Total</th>
-              <th className="py-2 pr-3">Latency</th>
-              <th className="py-2">Result</th>
+              <th className="py-3 pr-3 font-medium">#</th>
+              <th className="py-3 pr-3 font-medium">City / Diet</th>
+              <th className="py-3 pr-3 font-medium">User Intent</th>
+              <th className="py-3 pr-3 font-medium">Tools</th>
+              <th className="py-3 pr-3 font-medium">Preview Total</th>
+              <th className="py-3 pr-3 font-medium">Latency</th>
+              <th className="py-3 font-medium">Result</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-[#E9EDE5]/80">
             {summary.results.slice(0, 20).map((r) => (
-              <tr key={r.id} className="hover:bg-slate-800/30">
-                <td className="py-2 pr-3 font-mono text-slate-400">{r.id}</td>
-                <td className="py-2 pr-3">
-                  <div className="text-slate-200">{r.city}</div>
-                  <div className="text-[10px] text-slate-500">{r.diet}{r.allergens.length ? ` • no ${r.allergens.join(',')}` : ''}</div>
+              <tr key={r.id} className="hover:bg-[#F7F9F4] transition">
+                <td className="py-3 pr-3 font-mono text-[#858B80]">{r.id}</td>
+                <td className="py-3 pr-3">
+                  <div className="text-[#30362F] font-medium">{r.city}</div>
+                  <div className="text-[11px] text-[#858B80]">
+                    {r.diet}
+                    {r.allergens.length ? ` • no ${r.allergens.join(', ')}` : ''}
+                  </div>
                 </td>
-                <td className="py-2 pr-3 text-slate-200 max-w-xs truncate">{r.text}</td>
-                <td className="py-2 pr-3 font-mono text-slate-400 flex items-center gap-1">
-                  <Wrench className="w-3 h-3 text-orange-400" /> {r.tool_calls}
+                <td className="py-3 pr-3 text-[#30362F] max-w-xs truncate">{r.text}</td>
+                <td className="py-3 pr-3 font-mono text-[#858B80]">
+                  <span className="inline-flex items-center gap-1">
+                    <Wrench className="w-3 h-3 text-[#75B64A]" /> {r.tool_calls}
+                  </span>
                 </td>
-                <td className="py-2 pr-3 font-mono text-slate-300">
+                <td className="py-3 pr-3 font-mono text-[#30362F]">
                   {r.preview_total !== null ? `₹${r.preview_total}` : '—'}
-                  {r.requires_high_value_confirm && <span className="ml-1 text-[10px] text-amber-400">(&gt;2k)</span>}
+                  {r.requires_high_value_confirm && (
+                    <span className="ml-1 text-[10px] text-[#B8891F]">(&gt;2k)</span>
+                  )}
                 </td>
-                <td className="py-2 pr-3 font-mono text-slate-400">
-                  <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{r.latency_ms}ms</span>
+                <td className="py-3 pr-3 font-mono text-[#858B80]">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    {r.latency_ms}ms
+                  </span>
                 </td>
-                <td className="py-2">
+                <td className="py-3">
                   {r.passed ? (
-                    <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> PASS
+                    <span className="inline-flex items-center gap-1 text-[#355C36] bg-[#E9F2E3] px-2.5 py-0.5 rounded-full font-medium">
+                      <CheckCircle2 className="w-3 h-3 text-[#75B64A]" /> PASS
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-red-400 font-medium">
-                      <XCircle className="w-3.5 h-3.5" /> FAIL
+                    <span className="inline-flex items-center gap-1 text-[#A44636] bg-[#FDF1EE] px-2.5 py-0.5 rounded-full font-medium">
+                      <XCircle className="w-3 h-3" /> FAIL
                     </span>
                   )}
                 </td>

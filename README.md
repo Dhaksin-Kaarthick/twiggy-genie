@@ -49,12 +49,13 @@ For internal system diagrams, ER schema, confirmation state machine, and enginee
   - Runs all 40 competition intents end-to-end against isolated eval users over live Streamable HTTP `/mcp` for **both** `local` and `gemini` providers.
   - Writes separate reports: `reports/eval_local.json`, `reports/eval_gemini.json`, `reports/eval_comparison.json`, and `reports/eval_results.json`.
 - **Frontend & Real-Time UI (`frontend/`, port `5173`)**
-  - React 18 + Vite 6 + TypeScript + Tailwind CSS dashboard with 6 tabs: Dashboard, Genie AI (live SSE streaming chat + live MCP Tool Execution Trace), Cart & Preview (Confirmation Security Gate), Live Orders (SSE + progress bar), Evaluation Dashboard, and Safety Profile Editor.
+  - Redesigned React 18 + Vite 6 + TypeScript + Tailwind CSS storefront with a light Scandinavian organic-food aesthetic (`#F7F9F4` ivory, `#DCEFD0`/`#E9F2E3` sage, `#355C36` forest green, `DM Sans` / `Manrope` typography) and bespoke local food photography.
+  - Full views: Auth Sign-In/Register, Editorial Homepage (Hero, 8 Food Categories, Featured Restaurants carousel, Popular Dishes, AI Personalisation, About Story, Food Stories, FAQ), Restaurants Listing (search/cuisine/diet/sort), Restaurant Detail & Menu, Genie AI Assistant (live SSE streaming + MCP Tool Execution Trace), Cart & Confirmation Security Gate, Live Order Tracking (SSE), Evaluation Dashboard, and Safety Profile Editor.
+  - Responsive across desktop (`1440×920`), tablet (`1024×768`, `768×1024`), and mobile (`390×844`) with mobile menu drawer and sticky cart bar.
 
 ### Planned / Not Yet Implemented
 
 - **OpenAI & Anthropic live tool-calling adapters:** `.env.example` reserves `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`, and config validation clearly flags them as not yet implemented. Only `gemini` and `local` are active runtimes.
-- **Tool-response payload compaction for lower Gemini TPM:** `search_restaurants` / `get_menu` return full sanitized JSON (~11k tokens/intent on average), which triggered free-tier Gemini rate limits (`429`) during rapid back-to-back evaluation.
 - **Real payment gateway & restaurant webhook integration** (orders use a local simulator).
 - **Multi-worker distributed SSE** (current `OrderEventHub` is in-memory for single-instance deployment).
 - **Browser MCP Inspector OAuth flow** (uses static Bearer JWT header).
@@ -63,23 +64,48 @@ For internal system diagrams, ER schema, confirmation state machine, and enginee
 
 ## 2. Screenshots
 
-All screenshots below are real captures from the running Twiggy Genie application (`1440×920`, headless Chrome CDP):
+All screenshots below are real captures from the redesigned Twiggy Genie web application (headless Chrome CDP):
 
-### Main Dashboard & Menu Safety Badges
-![Main Dashboard](docs/screenshots/01_dashboard.png)
+### Homepage (Desktop — `1440×920`)
+![Homepage Desktop](docs/screenshots/redesign_01_home_desktop.png)
 
-### Genie AI Ordering Interface & Live MCP Tool Execution Trace
-*(Showing `"order 10 paneer biryanis for the office"` routed over `mcp-http` with the **> ₹2,000 Double-Confirmation** button.)*
-![Genie AI and MCP Trace](docs/screenshots/02_genie_chat_and_mcp_trace.png)
+### Homepage (Full-Page Editorial Scroll)
+![Homepage Full Page](docs/screenshots/redesign_01b_home_fullpage.png)
+
+### Restaurant Listing (Filters, Search & Sorting)
+![Restaurant Listing](docs/screenshots/redesign_02_restaurants_desktop.png)
+
+### Restaurant Detail & Menu Safety Badges
+![Restaurant Detail](docs/screenshots/redesign_03_restaurant_detail.png)
 
 ### Live Cart & Confirmation Security Gate (Order Preview)
-![Live Cart and Order Preview](docs/screenshots/03_cart_and_order_preview.png)
+![Cart and Order Preview](docs/screenshots/redesign_04_cart_preview.png)
 
-### Live Order Tracking (SSE + Simulator Progression)
-![Order Tracking](docs/screenshots/04_order_tracking.png)
+### Genie AI Assistant & Live MCP Tool Execution Trace
+![Genie AI and MCP Trace](docs/screenshots/redesign_09_genie_ai_desktop.png)
 
-### Evaluation Dashboard (40 Competition Intents)
-![Evaluation Dashboard](docs/screenshots/05_eval_dashboard.png)
+### Live Order Tracking (SSE) & Footer
+![Order Tracking](docs/screenshots/redesign_08_orders_desktop.png)
+
+### Sign In & Account Creation
+![Auth Screen](docs/screenshots/redesign_07_auth_desktop.png)
+
+### Responsive Views (Mobile `390×844` & Tablet `768×1024`)
+
+| Mobile Homepage | Mobile Restaurants | Tablet Homepage (`768×1024`) |
+| :---: | :---: | :---: |
+| ![Mobile Homepage](docs/screenshots/redesign_05_home_mobile.png) | ![Mobile Restaurants](docs/screenshots/redesign_06_restaurants_mobile.png) | ![Tablet Homepage](docs/screenshots/redesign_10_home_tablet_768.png) |
+
+<details>
+<summary>Previous UI Screenshots (Archive)</summary>
+
+- `docs/screenshots/01_dashboard.png`
+- `docs/screenshots/02_genie_chat_and_mcp_trace.png`
+- `docs/screenshots/03_cart_and_order_preview.png`
+- `docs/screenshots/04_order_tracking.png`
+- `docs/screenshots/05_eval_dashboard.png`
+
+</details>
 
 ---
 
@@ -93,7 +119,7 @@ All screenshots below are real captures from the running Twiggy Genie applicatio
 | **MCP Server** | `mcp==1.30.0` (`FastMCP`), Starlette `0.46.2`, `sse-starlette==2.2.1` | Official Model Context Protocol SDK supporting Streamable HTTP (`/mcp`, protocol `2025-11-25`) and legacy SSE (`/sse`). |
 | **LLM SDK** | `google-genai==3.12.0` (`gemini-3.5-flash-lite`) | Official Google Gen AI Python SDK with async streaming function calling, `thought_signature` preservation, and measured `usage_metadata` token counts. |
 | **Auth & Security** | `PyJWT==2.10.1`, `bcrypt==4.3.0`, Pydantic Settings `2.8.1` | Stateless signed Bearer JWTs shared cleanly across REST API and remote MCP server; salted bcrypt hashes for interactive users. |
-| **Frontend** | React `18.3.1`, Vite `6.4.6`, TypeScript `5.7.2`, Tailwind CSS `3.4.17`, `lucide-react` | Fast HMR dev server, strict typing, and responsive dark UI with zero heavy state libraries. |
+| **Frontend** | React `18.3.1`, Vite `6.4.6`, TypeScript `5.7.2`, Tailwind CSS `3.4.17`, `lucide-react` | Fast HMR dev server, strict typing, and responsive Scandinavian organic-food UI with bespoke local photography and zero heavy state libraries. |
 | **Testing** | `pytest==8.3.5`, `pytest-asyncio==0.26.0`, `httpx==0.28.1` | Fast in-process ASGI integration tests verifying auth, guardrails, confirmation security, and all 8 MCP tools. |
 
 ---
@@ -118,7 +144,7 @@ All screenshots below are real captures from the running Twiggy Genie applicatio
 | `CONFIRMATION_TTL_SECONDS` | `600` | Single-use `confirmation_id` expiry window (10 minutes). |
 | `HIGH_VALUE_THRESHOLD_INR` | `2000` | Order total above which double confirmation is required. |
 | `API_PORT` / `MCP_PORT` | `8000` / `8001` | Commerce API and MCP server ports. |
-| `MCP_SERVER_URL` | `http://127.0.0.1:8001/mcp` | Base URL derived by `TracedMCPClient` to reach `/tools/call`. |
+| `MCP_SERVER_URL` | `http://127.0.0.1:8001/mcp` | Streamable HTTP `/mcp` endpoint used by `TracedMCPClient` and external MCP clients. |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed frontend origins. |
 | `ENABLE_EMBEDDED_SIMULATOR` | `true` | Starts background order lifecycle simulator inside FastAPI lifespan. |
 | `SIMULATOR_INTERVAL_SECONDS` | `8` | Delay between simulated order state transitions. |
@@ -246,11 +272,11 @@ Run each service in a separate terminal from `/home/siddharth_s/Downloads/Dhaksi
 | Service | Command | URL / Port |
 | --- | --- | --- |
 | **Commerce API** *(includes embedded simulator)* | `cd backend && ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000` | `http://127.0.0.1:8000` (Swagger: `/docs`) |
-| **MCP Server** | `cd backend && ./.venv/bin/uvicorn app.mcp_server.server:app --host 0.0.0.0 --port 8001` | `http://127.0.0.1:8001` (`/sse`, `/tools/call`, `/health`) |
+| **MCP Server** | `cd backend && ./.venv/bin/uvicorn app.mcp_server.server:app --host 0.0.0.0 --port 8001` | `http://127.0.0.1:8001` (`/mcp`, legacy `/sse`, `/tools/call`, `/health`) |
 | **Genie Web UI** | `cd frontend && npm run dev` | `http://localhost:5173` |
 | **Standalone Order Simulator** *(only if `ENABLE_EMBEDDED_SIMULATOR=false`)* | `cd backend && ./.venv/bin/python scripts/order_simulator.py` | Background worker |
-| **Integration Tests** | `cd backend && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/pytest -p asyncio -v` | 6/6 passing |
-| **Evaluation Harness** | `cd backend && ./.venv/bin/python eval/run_eval.py --limit 40 --use-mcp-http` | Writes `reports/eval_results.json` |
+| **Integration Tests (offline/non-Gemini)** | `cd backend && PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/pytest -p asyncio -v tests/ -k "not live_"` | `57/57` passing *(4 live Gemini tests require active API quota)* |
+| **Evaluation Harness** | `cd backend && ./.venv/bin/python eval/run_eval.py --provider local --limit 40 --use-mcp-http` | Writes `reports/eval_local.json` & `eval_results.json` |
 
 ---
 
@@ -312,15 +338,15 @@ Pass the returned token in `Authorization: Bearer <access_token>` to **both** th
 
 ## 9. MCP Integration
 
-The MCP Server (`http://127.0.0.1:8001`) requires `Authorization: Bearer <TOKEN>` on `/sse`, `/messages/`, and `/tools/call`. Every tool returns `{"ok": true, "data": ...}` on success or `{"ok": false, "error": {"code": "...", "message": "..."}}` on failure. **No tool accepts a `user_id` argument.**
+The MCP Server (`http://127.0.0.1:8001`) requires `Authorization: Bearer <TOKEN>` on **`/mcp`** (Streamable HTTP, protocol `2025-11-25`), legacy `/sse` + `/messages/`, and `/tools/call`. Every tool returns `{"ok": true, "data": ...}` on success or `{"ok": false, "error": {"code": "...", "message": "..."}}` on failure (with `DATABASE_UNAVAILABLE` returning HTTP `503` on outages). **No tool accepts a `user_id` argument.**
 
 | Tool | Purpose | Input Parameters | Output Structure (`data`) | Key Validations & Error Codes |
 | --- | --- | --- | --- | --- |
-| `search_restaurants` | Discover open restaurants matching filters and user safety rules. | `city`, `cuisine`, `query`, `diet`, `max_price`, `min_rating`, `only_open=true`, `exclude_allergens`, `max_eta_minutes`, `min_spice`, `limit=12` | `{count, city, applied_filters, restaurants[], data_trust_notice}` | Merges user's saved diet & allergens; strips prompt injections; computes ETA & safe dish count. |
-| `get_menu` | Retrieve restaurant menu with per-dish safety annotations. | `restaurant_id` *(req)*, `diet`, `max_price`, `min_spice`, `max_spice`, `search`, `only_safe=false` | `{restaurant, total_dishes_returned, user_diet, user_allergens, dishes[]}` | Uppercases ID; `RESTAURANT_NOT_FOUND` (404); marks `safe_for_user` & `allergen_conflicts`. |
-| `add_to_cart` | Add a dish to the authenticated user's cart. | `dish_id` *(req)*, `quantity=1` | Full cart object (`view_cart` payload) | `INVALID_QUANTITY`, `DISH_NOT_FOUND`, `RESTAURANT_CLOSED`, `DIET_VIOLATION`, `JAIN_VIOLATION`, `ALLERGEN_VIOLATION`, `DIFFERENT_RESTAURANT` (409). |
+| `search_restaurants` | Discover open restaurants matching filters and user safety rules. | `city`, `cuisine`, `query`, `diet`, `max_price`, `min_rating`, `only_open=true`, `exclude_allergens`, `max_eta_minutes`, `min_spice`, `limit=12` | `{count, city, applied_filters, restaurants[], data_trust_notice}` | Merges user's saved diet & allergens (including dish-name allergen contradiction checks); strips prompt injections; computes ETA & safe dish count. |
+| `get_menu` | Retrieve restaurant menu with per-dish safety annotations. | `restaurant_id` *(req)*, `diet`, `max_price`, `min_spice`, `max_spice`, `search`, `only_safe=false` | `{restaurant, total_dishes_returned, user_diet, user_allergens, dishes[]}` | Uppercases ID; `RESTAURANT_NOT_FOUND` (404); marks `safe_for_user` & `allergen_conflicts` (structured + text contradiction). |
+| `add_to_cart` | Add, update quantity, or remove a dish in the authenticated user's cart. | `dish_id` *(req)*, `quantity=1`, `operation="add"\|"set"\|"remove"`, `max_total`, `enforce_budget=false` | Full cart object (`view_cart` payload) | Atomic cart locking & upsert; `INVALID_QUANTITY`, `DISH_NOT_FOUND`, `RESTAURANT_CLOSED`, `DIET_VIOLATION`, `JAIN_VIOLATION`, `ALLERGEN_VIOLATION`, `DIFFERENT_RESTAURANT` (409), `BUDGET_EXCEEDED`. |
 | `view_cart` | Inspect active cart with live bill, ETA, and budget status. | *(none)* | `{cart_id, restaurant, items[], item_count, subtotal, delivery_fee, tax, total_amount, eta, requires_high_value_confirm, within_user_budget}` | Scoped to authenticated user; empty cart returns zeros. |
-| `preview_order` | Revalidate cart & issue single-use expiring `confirmation_id`. | `address_id`, `enforce_budget=false` | `{confirmation_id, expires_at, ttl_seconds, restaurant, delivery_address, items[], subtotal, delivery_fee, tax, total_amount, eta, requires_high_value_confirm, budget_warning}` | `EMPTY_CART`, `ADDRESS_NOT_FOUND`, `ADDRESS_REQUIRED`, `RESTAURANT_CLOSED`, `DIET_VIOLATION`, `JAIN_VIOLATION`, `ALLERGEN_VIOLATION`, `BUDGET_EXCEEDED`. |
+| `preview_order` | Revalidate cart & issue single-use expiring `confirmation_id`. | `address_id`, `enforce_budget=true`, `allow_over_budget=false`, `max_total` | `{confirmation_id, expires_at, ttl_seconds, restaurant, delivery_address, items[], subtotal, delivery_fee, tax, total_amount, eta, requires_high_value_confirm, budget_warning}` | Enforces profile budget automatically (`BUDGET_EXCEEDED`) and delivery service area (`OUT_OF_DELIVERY_AREA`); also checks `EMPTY_CART`, `ADDRESS_NOT_FOUND`, `RESTAURANT_CLOSED`, `DIET_VIOLATION`, `JAIN_VIOLATION`, `ALLERGEN_VIOLATION`. |
 | `place_order` | Atomically consume `confirmation_id` and create an order. | `confirmation_id` *(req)*, `high_value_confirmed=false` | Full serialized order (`id`, `status`, `items[]`, `status_history[]`, `eta_minutes`, `total_amount`) | `CONFIRMATION_REQUIRED`, `CONFIRMATION_NOT_FOUND`, `CONFIRMATION_FORBIDDEN` (403), `CONFIRMATION_ALREADY_USED` (409), `CONFIRMATION_EXPIRED` (410), `HIGH_VALUE_CONFIRMATION_REQUIRED`, `CART_MODIFIED` (409). |
 | `track_order` | Fetch live order status, items, and audit history. | `order_id` *(req)* | Full serialized order | Ownership check: `ORDER_NOT_FOUND` (404) if missing or owned by another user. |
 | `cancel_order` | Cancel an order if still `PLACED` or `ACCEPTED`. | `order_id` *(req)*, `reason` | Updated serialized order (`status: "CANCELLED"`) | Ownership check; `ORDER_NOT_CANCELLABLE` (409) once `PREPARING` or later. |
@@ -346,7 +372,7 @@ curl -s -X POST http://127.0.0.1:8001/tools/call \
   ```bash
   npx @modelcontextprotocol/inspector
   ```
-  Select **SSE** transport, enter URL `http://127.0.0.1:8001/sse`, and add header `Authorization: Bearer <TOKEN>`.
+  Select **Streamable HTTP** transport, enter URL `http://127.0.0.1:8001/mcp`, and add header `Authorization: Bearer <TOKEN>`. *(Legacy SSE is also available at `http://127.0.0.1:8001/sse`.)*
 - **Claude Desktop (`claude_desktop_config.json`)**
   ```json
   {
@@ -356,7 +382,7 @@ curl -s -X POST http://127.0.0.1:8001/tools/call \
         "args": [
           "-y",
           "mcp-remote",
-          "http://127.0.0.1:8001/sse",
+          "http://127.0.0.1:8001/mcp",
           "--header",
           "Authorization: Bearer <YOUR_JWT_TOKEN>"
         ]
@@ -369,7 +395,7 @@ curl -s -X POST http://127.0.0.1:8001/tools/call \
   {
     "mcpServers": {
       "twiggy-genie": {
-        "url": "http://127.0.0.1:8001/sse",
+        "url": "http://127.0.0.1:8001/mcp",
         "headers": {
           "Authorization": "Bearer <YOUR_JWT_TOKEN>"
         }

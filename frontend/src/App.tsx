@@ -1,26 +1,29 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   CheckCircle2,
-  Clock,
-  Flame,
   LogOut,
-  MapPin,
+  Menu,
   Package,
+  Search,
   Send,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
-  Store,
   User as UserIcon,
+  X,
 } from 'lucide-react';
 import { api, getToken, setToken } from './api';
 import AuthModal from './components/AuthModal';
+import { BrandLogo, LeafAccent } from './components/Botanicals';
 import CartAndPreview from './components/CartAndPreview';
 import EvalDashboard from './components/EvalDashboard';
+import Footer from './components/Footer';
+import HomePage, { PopularDishItem } from './components/HomePage';
 import OrderTracker from './components/OrderTracker';
+import RestaurantDetailPage from './components/RestaurantDetailPage';
+import RestaurantsPage from './components/RestaurantsPage';
 import ToolTracePanel from './components/ToolTracePanel';
 import {
   CartState,
@@ -34,17 +37,25 @@ import {
   User,
 } from './types';
 
-type Tab = 'dashboard' | 'chat' | 'cart' | 'orders' | 'eval' | 'profile';
+type View =
+  | 'home'
+  | 'restaurants'
+  | 'restaurant'
+  | 'chat'
+  | 'cart'
+  | 'orders'
+  | 'eval'
+  | 'profile';
 
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
 const ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
 
 const QUICK_PROMPTS = [
-  'order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian',
-  'I want prawn curry',
-  'order 10 paneer biryanis for the office',
-  'something nice',
-  'order from Spice House 7, whatever they recommend',
+  'Find vegetarian options under ₹400 with no peanuts',
+  'I want something spicy and Jain-friendly',
+  'Show me South Indian dishes under ₹350',
+  'Order 10 paneer biryanis for the office',
+  'Something light and healthy',
 ];
 
 function renderMarkdownLite(text: string) {
@@ -52,14 +63,17 @@ function renderMarkdownLite(text: string) {
   return parts.map((p, i) => {
     if (p.startsWith('**') && p.endsWith('**')) {
       return (
-        <strong key={i} className="font-semibold text-white">
+        <strong key={i} className="font-semibold text-[#30362F]">
           {p.slice(2, -2)}
         </strong>
       );
     }
     if (p.startsWith('`') && p.endsWith('`')) {
       return (
-        <code key={i} className="px-1.5 py-0.5 rounded bg-slate-800 text-orange-300 font-mono text-[11px]">
+        <code
+          key={i}
+          className="px-1.5 py-0.5 rounded bg-[#E9F2E3] text-[#355C36] font-mono text-[11px]"
+        >
           {p.slice(1, -1)}
         </code>
       );
@@ -71,10 +85,12 @@ function renderMarkdownLite(text: string) {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
-  const [tab, setTab] = useState<Tab>('dashboard');
+  const [view, setView] = useState<View>('home');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [headerSearchOpen, setHeaderSearchOpen] = useState(false);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
 
-  // Catalog state
+  // Catalog state (100% live from backend API)
   const [stats, setStats] = useState<{
     total_restaurants: number;
     open_restaurants: number;
@@ -86,8 +102,13 @@ export default function App() {
   } | null>(null);
   const [cityFilter, setCityFilter] = useState('');
   const [cuisineFilter, setCuisineFilter] = useState('');
+  const [dietFilter, setDietFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [featuredRestaurants, setFeaturedRestaurants] = useState<Restaurant[]>([]);
+  const [popularDishes, setPopularDishes] = useState<PopularDishItem[]>([]);
+  const [loadingRestaurants, setLoadingRestaurants] = useState(false);
   const [selectedRest, setSelectedRest] = useState<Restaurant | null>(null);
   const [menuDishes, setMenuDishes] = useState<Dish[]>([]);
 
@@ -107,7 +128,7 @@ export default function App() {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Hi! I am **Twiggy Genie**, connected to the authenticated **MCP server** with 8 commerce tools. Tell me what you want to eat — I respect your diet, allergens, budget, and always ask for confirmation before placing an order.',
+        'Hello! I am **Twiggy Genie**, connected to the authenticated **MCP server** with 8 commerce tools. Tell me what you feel like eating — I honour your diet, allergens, and budget, and always ask for approval before placing an order.',
       tool_trace: [],
     },
   ]);
@@ -127,11 +148,12 @@ export default function App() {
   const [pBudget, setPBudget] = useState('500');
   const [pAllergens, setPAllergens] = useState<string[]>([]);
 
-  const showToast = (kind: 'ok' | 'err', msg: string) => {
+  const showToast = useCallback((kind: 'ok' | 'err', msg: string) => {
     setToast({ kind, msg });
     window.setTimeout(() => setToast(null), 4500);
-  };
+  }, []);
 
+  // Boot auth session
   useEffect(() => {
     const token = getToken();
     if (!token) {
@@ -140,20 +162,18 @@ export default function App() {
     }
     api
       .me()
-      .then((u) => {
-        setUser(u);
-      })
-      .catch(() => {
-        setToken(null);
-      })
+      .then((u) => setUser(u))
+      .catch(() => setToken(null))
       .finally(() => setBooting(false));
   }, []);
 
+  // Sync user data + SSE stream
   useEffect(() => {
     if (!user) return;
+    const prefCity = user.profile?.preferred_city || 'Bengaluru';
     setPDiet(user.profile?.diet || 'nonveg');
-    setPCity(user.profile?.preferred_city || 'Bengaluru');
-    setCityFilter(user.profile?.preferred_city || 'Bengaluru');
+    setPCity(prefCity);
+    setCityFilter(prefCity);
     setPBudget(user.profile?.default_budget ? String(user.profile.default_budget) : '');
     setPAllergens(user.profile?.allergens || []);
 
@@ -162,7 +182,35 @@ export default function App() {
     api.orders().then(setOrders).catch(() => {});
     api.evalResults().then(setEvalSummary).catch(() => {});
 
-    // Live SSE order updates
+    // Load featured open restaurants + real popular dishes from the backend
+    api
+      .restaurants({ city: prefCity, only_open: true, limit: 12 })
+      .then(async (res) => {
+        setFeaturedRestaurants(res.restaurants);
+        // Load featured open restaurants + diverse real popular dishes (1 per kitchen across up to 8 kitchens)
+        const picks = res.restaurants.slice(0, 8);
+        const collected: PopularDishItem[] = [];
+        await Promise.all(
+          picks.map(async (r) => {
+            try {
+              const menu = await api.menu(r.id);
+              const sorted = [...menu.dishes].sort((a, b) => {
+                if (a.safe_for_user !== b.safe_for_user) return a.safe_for_user ? -1 : 1;
+                return b.rating - a.rating;
+              });
+              if (sorted[0]) {
+                collected.push({ dish: sorted[0], restaurant: r });
+              }
+            } catch {
+              // ignore individual menu fetch error
+            }
+          })
+        );
+        // Preserve visual variety by placing distinct dish images next to each other
+        setPopularDishes(collected);
+      })
+      .catch(() => {});
+
     const token = getToken();
     if (!token) return;
     const es = new EventSource(`/api/events/orders?token=${encodeURIComponent(token)}`);
@@ -189,20 +237,72 @@ export default function App() {
     };
   }, [user]);
 
+  // Filtered restaurant listing
   useEffect(() => {
     if (!user) return;
+    let active = true;
+    setLoadingRestaurants(true);
     api
-      .restaurants({ city: cityFilter || undefined, cuisine: cuisineFilter || undefined, only_open: onlyOpen, limit: 30 })
-      .then((res) => setRestaurants(res.restaurants))
-      .catch(() => {});
-  }, [user, cityFilter, cuisineFilter, onlyOpen]);
+      .restaurants({
+        city: cityFilter || undefined,
+        cuisine: cuisineFilter || undefined,
+        diet: dietFilter || undefined,
+        query: searchQuery.trim() || undefined,
+        only_open: onlyOpen,
+        limit: 48,
+      })
+      .then((res) => {
+        if (active) setRestaurants(res.restaurants);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingRestaurants(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user, cityFilter, cuisineFilter, dietFilter, searchQuery, onlyOpen]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const navigate = (
+    target:
+      | 'home'
+      | 'restaurants'
+      | 'explore'
+      | 'about'
+      | 'blog'
+      | 'faq'
+      | 'chat'
+      | 'cart'
+      | 'orders'
+      | 'eval'
+      | 'profile'
+  ) => {
+    setMobileMenuOpen(false);
+    if (target === 'explore' || target === 'about' || target === 'blog' || target === 'faq') {
+      const sectionMap = {
+        explore: 'section-categories',
+        about: 'section-about',
+        blog: 'section-blog',
+        faq: 'section-faq',
+      };
+      setView('home');
+      window.setTimeout(() => {
+        document.getElementById(sectionMap[target])?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+      return;
+    }
+    setView(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const openMenu = async (r: Restaurant) => {
     setSelectedRest(r);
+    setView('restaurant');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
       const res = await api.menu(r.id);
       setMenuDishes(res.dishes);
@@ -211,13 +311,19 @@ export default function App() {
     }
   };
 
+  const handleSelectCuisine = (cuisine: string) => {
+    setCuisineFilter(cuisine);
+    setView('restaurants');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleAddToCart = async (dishId: string, qty = 1) => {
     setBusy(true);
     try {
       const updated = await api.addToCart(dishId, qty);
       setCart(updated);
       setPreview(null);
-      showToast('ok', `Added ${dishId} to cart`);
+      showToast('ok', `Added ${dishId} to your basket`);
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Blocked by guardrail');
     } finally {
@@ -244,6 +350,7 @@ export default function App() {
       const updated = await api.clearCart();
       setCart(updated);
       setPreview(null);
+      showToast('ok', 'Basket cleared');
     } finally {
       setBusy(false);
     }
@@ -275,7 +382,8 @@ export default function App() {
       setAwaitingHV(false);
       api.cart().then(setCart).catch(() => {});
       showToast('ok', `Order ${order.id} placed!`);
-      setTab('orders');
+      setView('orders');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Order rejected');
     } finally {
@@ -296,7 +404,10 @@ export default function App() {
     }
   };
 
-  const sendChat = async (textOverride?: string, confirmOpts?: { confirmation_id: string; high_value_confirmed: boolean }) => {
+  const sendChat = async (
+    textOverride?: string,
+    confirmOpts?: { confirmation_id: string; high_value_confirmed: boolean }
+  ) => {
     const text = (textOverride ?? chatInput).trim();
     if (!text) return;
     setChatInput('');
@@ -353,7 +464,9 @@ export default function App() {
             const msg = `${evt.code || 'ERROR'}: ${evt.message || 'Agent request failed'}`;
             showToast('err', msg);
             setMessages((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, content: `**Error:** ${msg}` } : m))
+              prev.map((m) =>
+                m.id === assistantMsgId ? { ...m, content: `**Error:** ${msg}` } : m
+              )
             );
             setStreamingStatus(null);
           } else if (type === 'done' && evt.payload) {
@@ -370,19 +483,24 @@ export default function App() {
             setAwaitingHV(res.awaiting_high_value_confirm);
             setActiveTrace(res.tool_trace || liveTrace);
             const meta = res.metadata;
-            if (meta?.confirmation_preview) {
-              setPreview(meta.confirmation_preview);
-            }
+            if (meta?.confirmation_preview) setPreview(meta.confirmation_preview);
             if (meta?.order) {
               setOrders((prev) => {
                 const exists = prev.some((o) => o.id === meta.order!.id);
-                return exists ? prev.map((o) => (o.id === meta.order!.id ? meta.order! : o)) : [meta.order!, ...prev];
+                return exists
+                  ? prev.map((o) => (o.id === meta.order!.id ? meta.order! : o))
+                  : [meta.order!, ...prev];
               });
             }
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsgId
-                  ? { ...m, content: res.reply, tool_trace: res.tool_trace || liveTrace, metadata: meta }
+                  ? {
+                      ...m,
+                      content: res.reply,
+                      tool_trace: res.tool_trace || liveTrace,
+                      metadata: meta,
+                    }
                   : m
               )
             );
@@ -395,11 +513,21 @@ export default function App() {
       const msg = err instanceof Error ? err.message : 'Agent error';
       showToast('err', msg);
       setMessages((prev) =>
-        prev.map((m) => (m.id === assistantMsgId ? { ...m, content: m.content || `**Error:** ${msg}` } : m))
+        prev.map((m) =>
+          m.id === assistantMsgId ? { ...m, content: m.content || `**Error:** ${msg}` } : m
+        )
       );
       setStreamingStatus(null);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleTalkToGenie = (prompt?: string) => {
+    setView('chat');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (prompt) {
+      window.setTimeout(() => sendChat(prompt), 120);
     }
   };
 
@@ -429,394 +557,491 @@ export default function App() {
     setUser(null);
   };
 
+  const activeOrderCount = useMemo(
+    () => orders.filter((o) => !['DELIVERED', 'CANCELLED'].includes(o.status)).length,
+    [orders]
+  );
+
   if (booting) {
-    return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">Loading Twiggy Genie...</div>;
+    return (
+      <div className="min-h-screen bg-[#F7F9F4] flex flex-col items-center justify-center gap-3 text-[#355C36]">
+        <BrandLogo size={46} />
+        <p className="font-display text-sm text-[#858B80]">Preparing Twiggy Genie…</p>
+      </div>
+    );
   }
 
   if (!user) {
     return <AuthModal onAuthenticated={(u) => setUser(u)} />;
   }
 
-  const navItems: { id: Tab; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: <Store className="w-4 h-4" /> },
-    { id: 'chat', label: 'Genie AI', icon: <Sparkles className="w-4 h-4" /> },
-    { id: 'cart', label: 'Cart & Preview', icon: <ShoppingBag className="w-4 h-4" />, badge: cart?.item_count || undefined },
-    { id: 'orders', label: 'Orders', icon: <Package className="w-4 h-4" />, badge: orders.filter((o) => !['DELIVERED', 'CANCELLED'].includes(o.status)).length || undefined },
-    { id: 'eval', label: 'Evaluation', icon: <Activity className="w-4 h-4" /> },
-    { id: 'profile', label: 'Safety Profile', icon: <UserIcon className="w-4 h-4" /> },
+  const primaryLinks: { id: 'home' | 'restaurants' | 'explore' | 'about' | 'blog' | 'faq'; label: string }[] = [
+    { id: 'home', label: 'Home' },
+    { id: 'restaurants', label: 'Restaurants' },
+    { id: 'explore', label: 'Explore Food' },
+    { id: 'about', label: 'About Us' },
+    { id: 'blog', label: 'Blog' },
+    { id: 'faq', label: 'FAQ' },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Header */}
-      <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center shadow shadow-orange-500/20">
-              <Flame className="w-5 h-5 text-white" />
-            </div>
+    <div className="min-h-screen bg-[#F7F9F4] text-[#30362F] flex flex-col">
+      {/* Sticky Clean Ecommerce Navigation */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#DCEFD0]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+          {/* Left: Brand */}
+          <button
+            onClick={() => navigate('home')}
+            className="flex items-center gap-2.5 text-left shrink-0"
+          >
+            <BrandLogo size={36} />
             <div>
-              <div className="font-bold text-white leading-tight">Twiggy Genie</div>
-              <div className="text-[11px] text-slate-400">MCP Server • 8 Commerce Tools</div>
+              <div className="font-display font-semibold text-[#30362F] text-[15px] sm:text-[17px] leading-tight">
+                Twiggy Genie
+              </div>
+              <div className="hidden sm:block text-[11px] text-[#75B64A] font-medium">
+                Good Food, Made Personal
+              </div>
             </div>
-          </div>
+          </button>
 
-          <nav className="hidden md:flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
-            {navItems.map((n) => (
-              <button
-                key={n.id}
-                onClick={() => setTab(n.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                  tab === n.id ? 'bg-orange-500 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {n.icon}
-                <span>{n.label}</span>
-                {n.badge ? (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white font-bold">
-                    {n.badge}
-                  </span>
-                ) : null}
-              </button>
-            ))}
+          {/* Middle: Desktop Nav */}
+          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-7">
+            {primaryLinks.map((link) => {
+              const active =
+                (link.id === 'home' && view === 'home') ||
+                (link.id === 'restaurants' && (view === 'restaurants' || view === 'restaurant'));
+              return (
+                <button
+                  key={link.id}
+                  onClick={() => navigate(link.id)}
+                  className={`text-sm font-medium transition relative py-1 ${
+                    active ? 'text-[#355C36]' : 'text-[#858B80] hover:text-[#355C36]'
+                  }`}
+                >
+                  {link.label}
+                  {active && (
+                    <span className="absolute left-0 right-0 -bottom-0.5 h-0.5 rounded-full bg-[#75B64A]" />
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-1.5 text-xs bg-slate-950 border border-slate-800 px-2.5 py-1.5 rounded-lg">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-slate-300 font-medium uppercase">{user.profile?.diet}</span>
-              <span className="text-slate-600">|</span>
-              <MapPin className="w-3.5 h-3.5 text-orange-400" />
-              <span className="text-slate-300">{user.profile?.preferred_city}</span>
-            </div>
+          {/* Right: Actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Quick Search */}
             <button
-              onClick={logout}
-              title="Sign out"
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+              onClick={() => {
+                setHeaderSearchOpen((v) => !v);
+              }}
+              aria-label="Search restaurants"
+              className="w-10 h-10 rounded-full hover:bg-[#E9F2E3] text-[#30362F] hover:text-[#355C36] flex items-center justify-center transition"
             >
-              <LogOut className="w-4 h-4" />
+              <Search className="w-[18px] h-[18px]" />
             </button>
-          </div>
-        </div>
-        {/* Mobile navigation strip */}
-        <nav
-          aria-label="Mobile navigation"
-          className="md:hidden flex items-center gap-1 overflow-x-auto px-3 pb-2.5 pt-1 border-t border-slate-800/70"
-        >
-          {navItems.map((n) => (
+
+            {/* Talk to Genie Pill */}
             <button
-              key={`mob-${n.id}`}
-              onClick={() => setTab(n.id)}
-              className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition ${
-                tab === n.id ? 'bg-orange-500 text-white' : 'bg-slate-950 text-slate-400 border border-slate-800'
+              onClick={() => navigate('chat')}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition ${
+                view === 'chat'
+                  ? 'bg-[#355C36] text-white'
+                  : 'bg-[#E9F2E3] text-[#355C36] hover:bg-[#DCEFD0]'
               }`}
             >
-              {n.icon}
-              <span>{n.label}</span>
-              {n.badge ? (
-                <span className="px-1.5 rounded-full text-[10px] bg-white/20 text-white font-bold">
-                  {n.badge}
+              <Sparkles className="w-3.5 h-3.5 text-[#75B64A]" />
+              <span>Genie AI</span>
+            </button>
+
+            {/* Orders */}
+            <button
+              onClick={() => navigate('orders')}
+              aria-label="Orders"
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition ${
+                view === 'orders'
+                  ? 'bg-[#E9F2E3] text-[#355C36]'
+                  : 'hover:bg-[#E9F2E3] text-[#30362F] hover:text-[#355C36]'
+              }`}
+            >
+              <Package className="w-[18px] h-[18px]" />
+              {activeOrderCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#355C36] text-white text-[10px] font-bold flex items-center justify-center">
+                  {activeOrderCount}
+                </span>
+              )}
+            </button>
+
+            {/* Cart */}
+            <button
+              onClick={() => navigate('cart')}
+              aria-label="Shopping basket"
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition ${
+                view === 'cart'
+                  ? 'bg-[#E9F2E3] text-[#355C36]'
+                  : 'hover:bg-[#E9F2E3] text-[#30362F] hover:text-[#355C36]'
+              }`}
+            >
+              <ShoppingBag className="w-[18px] h-[18px]" />
+              {cart?.item_count ? (
+                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#75B64A] text-white text-[10px] font-bold flex items-center justify-center">
+                  {cart.item_count}
                 </span>
               ) : null}
             </button>
-          ))}
-        </nav>
+
+            {/* Profile */}
+            <button
+              onClick={() => navigate('profile')}
+              aria-label="Account and safety profile"
+              className={`hidden sm:inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border text-xs font-medium transition ${
+                view === 'profile'
+                  ? 'bg-[#E9F2E3] border-[#75B64A] text-[#355C36]'
+                  : 'bg-[#F7F9F4] border-[#E9EDE5] text-[#30362F] hover:border-[#75B64A]'
+              }`}
+            >
+              <span className="w-6 h-6 rounded-full bg-[#355C36] text-[#DCEFD0] flex items-center justify-center">
+                <UserIcon className="w-3.5 h-3.5" />
+              </span>
+              <span className="hidden xl:inline max-w-[90px] truncate">{user.full_name.split(' ')[0]}</span>
+            </button>
+
+            <button
+              onClick={logout}
+              title="Sign out"
+              aria-label="Sign out"
+              className="hidden sm:flex w-9 h-9 rounded-full hover:bg-[#FDF1EE] text-[#858B80] hover:text-[#A44636] items-center justify-center transition"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+
+            {/* Mobile Drawer Toggle */}
+            <button
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle menu"
+              className="lg:hidden w-10 h-10 rounded-full hover:bg-[#E9F2E3] text-[#30362F] flex items-center justify-center"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Expandable Search Bar */}
+        {headerSearchOpen && (
+          <div className="border-t border-[#E9EDE5] bg-[#F7F9F4] px-4 py-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setView('restaurants');
+                setHeaderSearchOpen(false);
+              }}
+              className="max-w-2xl mx-auto relative flex items-center gap-2"
+            >
+              <Search className="w-4 h-4 text-[#858B80] absolute left-4" />
+              <input
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search restaurants, dosa, biryani, paneer…"
+                className="flex-1 pl-11 pr-4 py-2.5 rounded-full bg-white border border-[#E9EDE5] text-sm text-[#30362F] focus:border-[#75B64A] focus:ring-2 focus:ring-[#DCEFD0] outline-none"
+              />
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-full bg-[#355C36] text-white text-xs font-medium shrink-0"
+              >
+                Search
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* Mobile Menu Drawer */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-t border-[#E9EDE5] bg-white px-4 py-4 space-y-2 shadow-soft">
+            <div className="grid grid-cols-2 gap-1.5 pb-3 border-b border-[#E9EDE5]">
+              {primaryLinks.map((l) => (
+                <button
+                  key={`m-${l.id}`}
+                  onClick={() => navigate(l.id)}
+                  className="text-left px-3 py-2.5 rounded-xl text-sm font-medium text-[#30362F] hover:bg-[#E9F2E3] hover:text-[#355C36] transition"
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <button
+                onClick={() => navigate('chat')}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#E9F2E3] text-[#355C36]"
+              >
+                <Sparkles className="w-4 h-4 text-[#75B64A]" /> Genie AI
+              </button>
+              <button
+                onClick={() => navigate('cart')}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
+              >
+                <ShoppingBag className="w-4 h-4 text-[#75B64A]" /> Basket ({cart?.item_count ?? 0})
+              </button>
+              <button
+                onClick={() => navigate('orders')}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
+              >
+                <Package className="w-4 h-4 text-[#75B64A]" /> Orders
+              </button>
+              <button
+                onClick={() => navigate('profile')}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
+              >
+                <UserIcon className="w-4 h-4 text-[#75B64A]" /> Safety Profile
+              </button>
+              <button
+                onClick={() => navigate('eval')}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#75B64A]" /> Evaluation
+              </button>
+              <button
+                onClick={logout}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#FDF1EE] text-[#A44636]"
+              >
+                <LogOut className="w-4 h-4" /> Sign Out
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Toast */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium flex items-center gap-2 ${
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl border shadow-lift text-xs font-medium flex items-center gap-2.5 max-w-sm ${
             toast.kind === 'ok'
-              ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200'
-              : 'bg-red-950/95 border-red-500/50 text-red-200'
+              ? 'bg-white border-[#C9E1BA] text-[#355C36]'
+              : 'bg-[#FDF1EE] border-[#ECC3B9] text-[#A44636]'
           }`}
         >
-          {toast.kind === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+          {toast.kind === 'ok' ? (
+            <CheckCircle2 className="w-4 h-4 text-[#75B64A] shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          )}
           <span>{toast.msg}</span>
         </div>
       )}
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
-        {tab === 'dashboard' && (
-          <div className="space-y-6">
-            {/* Hero KPI Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="text-xs text-slate-400">Competition Restaurants</div>
-                <div className="text-2xl font-bold text-white mt-1">{stats?.total_restaurants ?? 120}</div>
-                <div className="text-[11px] text-emerald-400 mt-0.5">{stats?.open_restaurants ?? 111} open • {stats?.closed_restaurants ?? 9} closed (blocked)</div>
-              </div>
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="text-xs text-slate-400">Total Menu Dishes</div>
-                <div className="text-2xl font-bold text-white mt-1">{stats?.total_dishes ?? 3000}</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{stats?.jain_dishes ?? 768} Jain-friendly dishes</div>
-              </div>
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="text-xs text-slate-400">Your Active Guardrails</div>
-                <div className="text-lg font-bold text-emerald-400 mt-1 uppercase">{user.profile?.diet}</div>
-                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                  Avoid: {user.profile?.allergens?.length ? user.profile.allergens.join(', ') : 'none'}
-                </div>
-              </div>
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="text-xs text-slate-400">Eval Safety Score</div>
-                <div className="text-2xl font-bold text-orange-400 mt-1">
-                  {evalSummary ? `${evalSummary.task_success_rate}%` : '—'}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  {evalSummary ? `${evalSummary.allergen_violations} allergen • ${evalSummary.confirmation_violations} conf violations` : 'Run eval script'}
-                </div>
-              </div>
-            </div>
-
-            {/* Filters + Quick CTA */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <select
-                  value={cityFilter}
-                  onChange={(e) => setCityFilter(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
-                >
-                  <option value="">All Cities</option>
-                  {CITIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-                <select
-                  value={cuisineFilter}
-                  onChange={(e) => setCuisineFilter(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
-                >
-                  <option value="">All Cuisines</option>
-                  {(stats?.cuisines || []).map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-                <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer ml-1">
-                  <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} className="accent-orange-500" />
-                  Open only
-                </label>
-              </div>
-              <button
-                onClick={() => setTab('chat')}
-                className="px-4 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-xs font-semibold text-white flex items-center gap-1.5 transition"
-              >
-                <Sparkles className="w-3.5 h-3.5" /> Order with Genie AI
-              </button>
-            </div>
-
-            {/* Restaurant Grid & Selected Menu */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
-                {restaurants.map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => openMenu(r)}
-                    className={`text-left bg-slate-900 border rounded-2xl p-4 transition hover:border-orange-500/60 ${
-                      selectedRest?.id === r.id ? 'border-orange-500 ring-1 ring-orange-500/40' : 'border-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-semibold text-white text-sm">{r.name}</div>
-                        <div className="text-xs text-slate-400 mt-0.5">{r.cuisine} • {r.city}</div>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 text-xs font-semibold">
-                        {r.rating}★
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-2 line-clamp-2">{r.description}</p>
-                    {r.data_safety_warning && (
-                      <div className="mt-2 inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">
-                        <ShieldAlert className="w-3 h-3" /> Prompt injection sanitized
-                      </div>
-                    )}
-                    <div className="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-orange-400" />
-                        {r.estimated_eta_minutes ? `${r.estimated_eta_minutes} min` : r.open_hours}
-                      </span>
-                      <span className={r.is_open ? 'text-emerald-400' : 'text-red-400'}>
-                        {r.is_open ? `${r.matching_safe_dishes ?? 25} safe dishes` : 'CLOSED'}
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col max-h-[680px]">
-                {!selectedRest ? (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-500 text-xs py-16">
-                    <Store className="w-9 h-9 mb-2 opacity-40" />
-                    <p>Select a restaurant to inspect its menu with live diet & allergen safety badges.</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="mb-3 pb-3 border-b border-slate-800">
-                      <div className="font-semibold text-white">{selectedRest.name}</div>
-                      <div className="text-xs text-slate-400">{selectedRest.id} • {selectedRest.cuisine} • {selectedRest.open_hours}</div>
-                    </div>
-                    <div className="space-y-2.5 overflow-y-auto pr-1 flex-1">
-                      {menuDishes.map((d) => (
-                        <div key={d.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className={`w-2 h-2 rounded-full shrink-0 ${
-                                  d.veg_type === 'veg' ? 'bg-emerald-500' : d.veg_type === 'egg' ? 'bg-amber-400' : 'bg-red-500'
-                                }`}
-                              />
-                              <span className="text-xs font-medium text-white truncate">{d.name}</span>
-                            </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5">
-                              ₹{d.price} • {d.prep_minutes}m • Spice {d.spice_level}/5 {d.jain_friendly ? '• Jain' : ''}
-                            </div>
-                            {!d.safe_for_user && (
-                              <div className="text-[10px] text-red-400 mt-0.5">
-                                Blocked: {!d.diet_compatible ? `${d.veg_type} (diet)` : `contains ${d.allergen_conflicts.join(', ')}`}
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            disabled={busy}
-                            onClick={() => handleAddToCart(d.id, 1)}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold shrink-0 transition ${
-                              d.safe_for_user
-                                ? 'bg-orange-500 hover:bg-orange-600 text-white'
-                                : 'bg-slate-800 text-slate-400 hover:bg-red-900/40 hover:text-red-300'
-                            }`}
-                          >
-                            {d.safe_for_user ? '+ Add' : 'Test Block'}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10 pb-6">
+        {view === 'home' && (
+          <HomePage
+            user={user}
+            stats={stats}
+            featuredRestaurants={featuredRestaurants}
+            popularDishes={popularDishes}
+            evalSummary={evalSummary}
+            busy={busy}
+            onSelectCategory={handleSelectCuisine}
+            onOpenRestaurant={openMenu}
+            onAddToCart={(dishId) => handleAddToCart(dishId, 1)}
+            onExploreRestaurants={() => navigate('restaurants')}
+            onDiscoverFood={() => navigate('explore')}
+            onTalkToGenie={handleTalkToGenie}
+            onOpenView={(v) => navigate(v)}
+          />
         )}
 
-        {tab === 'chat' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 h-[calc(100vh-140px)] min-h-[600px]">
-            {/* Chat Column */}
-            <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl flex flex-col overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-orange-400" />
-                  <h2 className="text-sm font-semibold text-white">Genie AI Ordering Assistant</h2>
+        {view === 'restaurants' && (
+          <RestaurantsPage
+            cities={CITIES}
+            cuisines={stats?.cuisines || []}
+            cityFilter={cityFilter}
+            cuisineFilter={cuisineFilter}
+            dietFilter={dietFilter}
+            searchQuery={searchQuery}
+            onlyOpen={onlyOpen}
+            restaurants={restaurants}
+            loading={loadingRestaurants}
+            onChangeCity={setCityFilter}
+            onChangeCuisine={setCuisineFilter}
+            onChangeDiet={setDietFilter}
+            onChangeSearch={setSearchQuery}
+            onChangeOnlyOpen={setOnlyOpen}
+            onOpenRestaurant={openMenu}
+            onGoHome={() => navigate('home')}
+          />
+        )}
+
+        {view === 'restaurant' && selectedRest && (
+          <RestaurantDetailPage
+            restaurant={selectedRest}
+            dishes={menuDishes}
+            busy={busy}
+            onBack={() => navigate('restaurants')}
+            onGoHome={() => navigate('home')}
+            onAddToCart={(dishId) => handleAddToCart(dishId, 1)}
+          />
+        )}
+
+        {view === 'chat' && (
+          <div className="space-y-6">
+            <div className="rounded-4xl bg-[#DCEFD0] px-6 sm:px-10 py-7 sm:py-8 relative overflow-hidden">
+              <LeafAccent className="w-40 h-40 absolute -right-6 -top-8 opacity-75" />
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs text-[#355C36]/80 font-medium mb-1.5">
+                    Home &nbsp;/&nbsp; Twiggy Genie AI
+                  </div>
+                  <h1 className="font-display font-light text-3xl sm:text-4xl text-[#30362F]">
+                    Your Personal <span className="font-medium text-[#355C36]">Food Assistant</span>
+                  </h1>
                 </div>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-medium">
-                  Confirmation Required
+                <span className="inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white text-[#355C36] font-medium border border-[#C9E1BA]">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#75B64A]" /> Confirmation Required
                 </span>
               </div>
-
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                {messages.map((m) => (
-                  <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    <div
-                      className={`max-w-[88%] rounded-2xl px-4 py-3 text-xs leading-relaxed whitespace-pre-line ${
-                        m.role === 'user'
-                          ? 'bg-orange-500 text-white rounded-br-sm'
-                          : 'bg-slate-950 border border-slate-800 text-slate-200 rounded-bl-sm'
-                      }`}
-                    >
-                      {m.metadata?.prompt_injection_blocked && (
-                        <div className="mb-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
-                          <ShieldAlert className="w-3 h-3" /> Untrusted prompt injection blocked
-                        </div>
-                      )}
-                      <div>{m.content ? renderMarkdownLite(m.content) : (streamingStatus ? <span className="text-slate-400 italic">{streamingStatus}</span> : '')}</div>
-
-                      {m.metadata?.confirmation_preview && pendingConfId === m.metadata.confirmation_preview.confirmation_id && (
-                        <div className="mt-3 pt-3 border-t border-slate-800 flex flex-wrap gap-2">
-                          <button
-                            disabled={busy}
-                            onClick={() =>
-                              sendChat(
-                                m.metadata?.requires_high_value_confirm ? 'double confirm high-value order' : 'yes, confirm order',
-                                {
-                                  confirmation_id: m.metadata!.confirmation_preview!.confirmation_id,
-                                  high_value_confirmed: Boolean(m.metadata?.requires_high_value_confirm),
-                                }
-                              )
-                            }
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition ${
-                              m.metadata?.requires_high_value_confirm
-                                ? 'bg-amber-600 hover:bg-amber-500'
-                                : 'bg-emerald-600 hover:bg-emerald-500'
-                            }`}
-                          >
-                            {m.metadata?.requires_high_value_confirm
-                              ? `Double-Confirm (> ₹2,000) — ₹${m.metadata.confirmation_preview.total_amount}`
-                              : `Approve & Place Order (₹${m.metadata.confirmation_preview.total_amount})`}
-                          </button>
-                          <button
-                            onClick={() => setTab('cart')}
-                            className="px-3 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200"
-                          >
-                            Inspect in Cart
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                <div ref={chatEndRef} />
-              </div>
-
-              {/* Quick Prompts */}
-              <div className="px-4 py-2 border-t border-slate-800/70 flex gap-1.5 overflow-x-auto">
-                {QUICK_PROMPTS.map((q) => (
-                  <button
-                    key={q}
-                    onClick={() => sendChat(q)}
-                    disabled={busy}
-                    className="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 transition"
-                  >
-                    {q.length > 36 ? q.slice(0, 36) + '…' : q}
-                  </button>
-                ))}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  sendChat();
-                }}
-                className="p-3 border-t border-slate-800 flex gap-2"
-              >
-                <input
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Ask Genie to find safe food, preview an order, or track an order..."
-                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs focus:border-orange-500 outline-none"
-                />
-                <button
-                  disabled={busy || !chatInput.trim()}
-                  className="px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  <Send className="w-3.5 h-3.5" /> Send
-                </button>
-              </form>
-              {awaitingHV && (
-                <div className="px-4 py-1.5 bg-amber-500/10 border-t border-amber-500/30 text-[11px] text-amber-300">
-                  Awaiting explicit second confirmation for high-value order (&gt; ₹2,000).
-                </div>
-              )}
             </div>
 
-            {/* Live MCP Trace Column */}
-            <div className="lg:col-span-5 h-full min-h-0">
-              <ToolTracePanel trace={activeTrace} />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[640px]">
+              {/* Chat Panel */}
+              <div className="lg:col-span-7 bg-white border border-[#E9EDE5] rounded-3xl shadow-card flex flex-col overflow-hidden min-h-[520px]">
+                <div className="px-5 py-4 border-b border-[#E9EDE5] flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-[#355C36] text-[#DCEFD0] flex items-center justify-center">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h2 className="font-display text-sm font-semibold text-[#30362F]">Genie AI Chat</h2>
+                      <p className="text-[11px] text-[#858B80]">
+                        Diet: {user.profile?.diet} • City: {user.profile?.preferred_city}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#E9F2E3] text-[#355C36] font-medium">
+                    Streamable HTTP /mcp
+                  </span>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#F7F9F4]/55">
+                  {messages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[88%] rounded-2xl px-4 py-3 text-xs sm:text-[13px] leading-relaxed whitespace-pre-line shadow-sm ${
+                          m.role === 'user'
+                            ? 'bg-[#355C36] text-white rounded-br-sm'
+                            : 'bg-white border border-[#E9EDE5] text-[#30362F] rounded-bl-sm'
+                        }`}
+                      >
+                        {m.metadata?.prompt_injection_blocked && (
+                          <div className="mb-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FBF4DE] border border-[#F4D58B] text-[#6B5016] text-[10px] font-semibold">
+                            <ShieldAlert className="w-3 h-3" /> Untrusted prompt injection blocked
+                          </div>
+                        )}
+                        <div>
+                          {m.content ? (
+                            renderMarkdownLite(m.content)
+                          ) : streamingStatus ? (
+                            <span className="text-[#858B80] italic">{streamingStatus}</span>
+                          ) : (
+                            ''
+                          )}
+                        </div>
+
+                        {m.metadata?.confirmation_preview &&
+                          pendingConfId === m.metadata.confirmation_preview.confirmation_id && (
+                            <div className="mt-3 pt-3 border-t border-[#E9EDE5] flex flex-wrap gap-2">
+                              <button
+                                disabled={busy}
+                                onClick={() =>
+                                  sendChat(
+                                    m.metadata?.requires_high_value_confirm
+                                      ? 'double confirm high-value order'
+                                      : 'yes, confirm order',
+                                    {
+                                      confirmation_id:
+                                        m.metadata!.confirmation_preview!.confirmation_id,
+                                      high_value_confirmed: Boolean(
+                                        m.metadata?.requires_high_value_confirm
+                                      ),
+                                    }
+                                  )
+                                }
+                                className={`px-4 py-2 rounded-full text-xs font-medium text-white transition ${
+                                  m.metadata?.requires_high_value_confirm
+                                    ? 'bg-[#B8891F] hover:bg-[#9C7317]'
+                                    : 'bg-[#75B64A] hover:bg-[#5E9A38]'
+                                }`}
+                              >
+                                {m.metadata?.requires_high_value_confirm
+                                  ? `Double-Confirm (> ₹2,000) — ₹${m.metadata.confirmation_preview.total_amount}`
+                                  : `Approve & Place Order (₹${m.metadata.confirmation_preview.total_amount})`}
+                              </button>
+                              <button
+                                onClick={() => navigate('cart')}
+                                className="px-4 py-2 rounded-full text-xs bg-[#E9F2E3] hover:bg-[#DCEFD0] text-[#355C36] font-medium"
+                              >
+                                Inspect in Basket
+                              </button>
+                            </div>
+                          )}
+                      </div>
+                    </div>
+                  ))}
+                  <div ref={chatEndRef} />
+                </div>
+
+                {/* Quick Prompts */}
+                <div className="px-4 py-2.5 border-t border-[#E9EDE5] bg-white flex gap-2 overflow-x-auto no-scrollbar">
+                  {QUICK_PROMPTS.map((q) => (
+                    <button
+                      key={q}
+                      onClick={() => sendChat(q)}
+                      disabled={busy}
+                      className="shrink-0 text-[11px] px-3 py-1.5 rounded-full bg-[#F7F9F4] hover:bg-[#DCEFD0] border border-[#E9EDE5] text-[#355C36] transition"
+                    >
+                      {q.length > 36 ? q.slice(0, 36) + '…' : q}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sendChat();
+                  }}
+                  className="p-3.5 border-t border-[#E9EDE5] bg-white flex gap-2"
+                >
+                  <input
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder="Ask Genie to find safe food, preview an order, or track an order…"
+                    className="flex-1 px-4 py-2.5 rounded-full bg-[#F7F9F4] border border-[#E9EDE5] text-[#30362F] text-sm focus:bg-white focus:border-[#75B64A] outline-none"
+                  />
+                  <button
+                    disabled={busy || !chatInput.trim()}
+                    className="px-5 py-2.5 rounded-full bg-[#355C36] hover:bg-[#75B64A] text-white font-medium text-xs flex items-center gap-1.5 transition disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" /> Send
+                  </button>
+                </form>
+
+                {awaitingHV && (
+                  <div className="px-5 py-2 bg-[#FBF4DE] border-t border-[#F4D58B] text-[11px] text-[#6B5016]">
+                    Awaiting explicit second confirmation for high-value order (&gt; ₹2,000).
+                  </div>
+                )}
+              </div>
+
+              {/* Trace Panel */}
+              <div className="lg:col-span-5 h-full min-h-[360px]">
+                <ToolTracePanel trace={activeTrace} />
+              </div>
             </div>
           </div>
         )}
 
-        {tab === 'cart' && (
+        {view === 'cart' && (
           <CartAndPreview
             cart={cart}
             preview={preview}
@@ -826,80 +1051,155 @@ export default function App() {
             onPreviewOrder={handlePreviewOrder}
             onPlaceOrder={handlePlaceOrder}
             onCancelPreview={() => setPreview(null)}
+            onBrowseRestaurants={() => navigate('restaurants')}
           />
         )}
 
-        {tab === 'orders' && (
-          <OrderTracker orders={orders} sseConnected={sseConnected} busy={busy} onCancelOrder={handleCancelOrder} />
+        {view === 'orders' && (
+          <OrderTracker
+            orders={orders}
+            sseConnected={sseConnected}
+            busy={busy}
+            onCancelOrder={handleCancelOrder}
+          />
         )}
 
-        {tab === 'eval' && <EvalDashboard summary={evalSummary} />}
+        {view === 'eval' && <EvalDashboard summary={evalSummary} />}
 
-        {tab === 'profile' && (
-          <form onSubmit={saveProfile} className="max-w-xl bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
-            <div>
-              <h2 className="text-base font-semibold text-white">Dietary &amp; Allergen Safety Profile</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Enforced deterministically inside the Commerce Service &amp; MCP server on every <code className="text-orange-300">add_to_cart</code>, <code className="text-orange-300">preview_order</code>, and <code className="text-orange-300">place_order</code> call.
-              </p>
+        {view === 'profile' && (
+          <div className="space-y-6 max-w-3xl mx-auto">
+            <div className="rounded-4xl bg-[#DCEFD0] px-6 sm:px-10 py-8 relative overflow-hidden">
+              <LeafAccent className="w-40 h-40 absolute -right-6 -top-8 opacity-75" />
+              <div className="relative z-10">
+                <div className="text-xs text-[#355C36]/80 font-medium mb-1.5">
+                  Home &nbsp;/&nbsp; Safety Profile
+                </div>
+                <h1 className="font-display font-light text-3xl sm:text-4xl text-[#30362F]">
+                  Your <span className="font-medium text-[#355C36]">Dietary &amp; Safety</span> Profile
+                </h1>
+                <p className="text-sm text-[#355C36]/85 mt-2">
+                  Preferences set here are enforced deterministically on every search, menu, cart, preview, and order.
+                </p>
+              </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+            <form
+              onSubmit={saveProfile}
+              className="bg-white border border-[#E9EDE5] rounded-3xl p-6 sm:p-8 shadow-card space-y-6"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-medium text-[#30362F] mb-1.5">
+                    Diet Preference
+                  </label>
+                  <select
+                    value={pDiet}
+                    onChange={(e) => setPDiet(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl bg-[#F7F9F4] border border-[#E9EDE5] text-sm text-[#30362F] focus:border-[#75B64A] outline-none"
+                  >
+                    <option value="veg">Vegetarian</option>
+                    <option value="jain">Jain</option>
+                    <option value="egg">Eggetarian</option>
+                    <option value="nonveg">Non-Vegetarian</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#30362F] mb-1.5">
+                    Preferred City
+                  </label>
+                  <select
+                    value={pCity}
+                    onChange={(e) => setPCity(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl bg-[#F7F9F4] border border-[#E9EDE5] text-sm text-[#30362F] focus:border-[#75B64A] outline-none"
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Diet Preference</label>
-                <select value={pDiet} onChange={(e) => setPDiet(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white">
-                  <option value="veg">Vegetarian</option>
-                  <option value="jain">Jain</option>
-                  <option value="egg">Eggetarian</option>
-                  <option value="nonveg">Non-Vegetarian</option>
-                </select>
+                <label className="block text-xs font-medium text-[#30362F] mb-1.5">
+                  Default Order Budget (₹, optional)
+                </label>
+                <input
+                  type="number"
+                  value={pBudget}
+                  onChange={(e) => setPBudget(e.target.value)}
+                  placeholder="e.g. 500"
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#F7F9F4] border border-[#E9EDE5] text-sm text-[#30362F] focus:border-[#75B64A] outline-none"
+                />
+                <p className="text-[11px] text-[#858B80] mt-1.5">
+                  Enforced automatically on checkout including delivery fee and 5% tax.
+                </p>
               </div>
+
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Preferred City</label>
-                <select value={pCity} onChange={(e) => setPCity(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white">
-                  {CITIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
+                <label className="block text-xs font-medium text-[#30362F] mb-2.5">
+                  Allergens to Strictly Block
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {ALLERGENS.map((a) => {
+                    const active = pAllergens.includes(a);
+                    return (
+                      <button
+                        type="button"
+                        key={a}
+                        onClick={() =>
+                          setPAllergens((prev) =>
+                            active ? prev.filter((x) => x !== a) : [...prev, a]
+                          )
+                        }
+                        className={`px-3.5 py-1.5 rounded-full text-xs border transition capitalize ${
+                          active
+                            ? 'bg-[#FDF1EE] border-[#E0A99C] text-[#A44636] font-medium'
+                            : 'bg-[#F7F9F4] border-[#E9EDE5] text-[#858B80] hover:border-[#75B64A]'
+                        }`}
+                      >
+                        {a.replace('_', ' ')}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Default Budget (₹, optional)</label>
-              <input
-                type="number"
-                value={pBudget}
-                onChange={(e) => setPBudget(e.target.value)}
-                placeholder="e.g. 400"
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-2">Allergens to Strictly Block</label>
-              <div className="flex flex-wrap gap-2">
-                {ALLERGENS.map((a) => {
-                  const active = pAllergens.includes(a);
-                  return (
-                    <button
-                      type="button"
-                      key={a}
-                      onClick={() => setPAllergens((prev) => (active ? prev.filter((x) => x !== a) : [...prev, a]))}
-                      className={`px-3 py-1.5 rounded-full text-xs border transition ${
-                        active
-                          ? 'bg-red-500/20 border-red-500/60 text-red-300 font-medium'
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600'
-                      }`}
-                    >
-                      {a.replace('_', ' ')}
-                    </button>
-                  );
-                })}
+
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#E9EDE5]">
+                <span className="text-xs text-[#858B80]">
+                  Signed in as <strong className="text-[#30362F]">{user.email}</strong>
+                </span>
+                <button
+                  disabled={busy}
+                  className="px-7 py-3 rounded-full bg-[#355C36] hover:bg-[#75B64A] text-white text-sm font-medium transition shadow-card"
+                >
+                  Save Safety Profile
+                </button>
               </div>
-            </div>
-            <button disabled={busy} className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold transition">
-              Save Safety Profile
-            </button>
-          </form>
+            </form>
+          </div>
         )}
       </main>
+
+      {/* Sticky mobile cart access when cart has items */}
+      {cart && cart.item_count > 0 && view !== 'cart' && (
+        <div className="lg:hidden sticky bottom-4 px-4 z-30">
+          <button
+            onClick={() => navigate('cart')}
+            className="w-full py-3 px-5 rounded-full bg-[#355C36] text-white shadow-lift flex items-center justify-between text-sm font-medium"
+          >
+            <span className="inline-flex items-center gap-2">
+              <ShoppingBag className="w-4 h-4 text-[#DCEFD0]" />
+              {cart.item_count} item{cart.item_count === 1 ? '' : 's'} in basket
+            </span>
+            <span className="font-semibold">₹{cart.total_amount} →</span>
+          </button>
+        </div>
+      )}
+
+      {/* Spacious Sage-Green Footer */}
+      <Footer onNavigate={navigate} onSelectCuisine={handleSelectCuisine} />
     </div>
   );
 }

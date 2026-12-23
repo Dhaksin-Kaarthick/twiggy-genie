@@ -1,5 +1,17 @@
-import { AlertTriangle, CheckCircle2, Clock, Minus, Plus, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Minus,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Trash2,
+} from 'lucide-react';
+import { getDishImage } from '../lib/media';
 import { CartState, OrderPreview } from '../types';
+import { DietDot, LeafAccent } from './Botanicals';
 
 interface Props {
   cart: CartState | null;
@@ -10,6 +22,7 @@ interface Props {
   onPreviewOrder: () => void;
   onPlaceOrder: (confirmationId: string, highValueConfirmed: boolean) => void;
   onCancelPreview: () => void;
+  onBrowseRestaurants?: () => void;
 }
 
 export default function CartAndPreview({
@@ -21,209 +34,310 @@ export default function CartAndPreview({
   onPreviewOrder,
   onPlaceOrder,
   onCancelPreview,
+  onBrowseRestaurants,
 }: Props) {
   const isEmpty = !cart || cart.items.length === 0;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      {/* Live Cart */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-orange-400" />
-            <h2 className="text-base font-semibold text-white">Live Cart</h2>
-          </div>
-          {!isEmpty && (
-            <button
-              onClick={onClearCart}
-              disabled={busy}
-              className="text-xs text-slate-400 hover:text-red-400 flex items-center gap-1 transition"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Clear
-            </button>
-          )}
+    <div className="space-y-8">
+      {/* Editorial Banner */}
+      <div className="rounded-4xl bg-[#DCEFD0] px-6 sm:px-10 py-8 sm:py-10 relative overflow-hidden">
+        <LeafAccent className="w-48 h-48 absolute -right-8 -top-8 opacity-80" />
+        <div className="relative z-10 max-w-xl">
+          <div className="text-xs text-[#355C36]/80 font-medium mb-2">Home &nbsp;/&nbsp; Cart &amp; Checkout</div>
+          <h1 className="font-display font-light text-3xl sm:text-4xl text-[#30362F]">
+            Your <span className="font-medium text-[#355C36]">Basket</span> &amp; Order Review
+          </h1>
+          <p className="text-sm text-[#355C36]/85 mt-2 leading-relaxed">
+            Every item is revalidated for dietary rules, allergen safety, restaurant availability, and budget before an order can be confirmed.
+          </p>
         </div>
-
-        {isEmpty ? (
-          <div className="py-12 text-center text-slate-500 text-sm">
-            Your cart is empty. Browse restaurants or ask Twiggy Genie to build a safe meal.
-          </div>
-        ) : (
-          <>
-            <div className="mb-3 pb-3 border-b border-slate-800">
-              <div className="text-sm font-medium text-white">{cart.restaurant?.name}</div>
-              <div className="text-xs text-slate-400">
-                {cart.restaurant?.cuisine} • {cart.restaurant?.city} • {cart.restaurant?.rating}★
-              </div>
-            </div>
-
-            <div className="space-y-3 flex-1">
-              {cart.items.map((item) => (
-                <div key={item.dish_id} className="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl p-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                          item.veg_type === 'veg' ? 'bg-emerald-500' : item.veg_type === 'egg' ? 'bg-amber-400' : 'bg-red-500'
-                        }`}
-                      />
-                      <span className="text-sm font-medium text-white truncate">{item.name}</span>
-                      {item.jain_friendly && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Jain</span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-400 mt-0.5">
-                      ₹{item.unit_price} each • {item.prep_minutes}m prep • ID: <code className="text-slate-300">{item.dish_id}</code>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      disabled={busy}
-                      onClick={() => onUpdateQty(item.dish_id, item.quantity - 1)}
-                      className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-white"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="w-5 text-center text-sm font-semibold text-white">{item.quantity}</span>
-                    <button
-                      disabled={busy}
-                      onClick={() => onUpdateQty(item.dish_id, item.quantity + 1)}
-                      className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-white"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="w-16 text-right text-sm font-semibold text-orange-300">₹{item.line_total}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4 pt-4 border-t border-slate-800 space-y-1.5 text-sm">
-              <div className="flex justify-between text-slate-400">
-                <span>Subtotal</span>
-                <span>₹{cart.subtotal}</span>
-              </div>
-              <div className="flex justify-between text-slate-400">
-                <span>Delivery fee ({cart.eta?.distance_km ?? 0} km)</span>
-                <span>₹{cart.delivery_fee}</span>
-              </div>
-              <div className="flex justify-between text-slate-400">
-                <span>Taxes (5%)</span>
-                <span>₹{cart.tax}</span>
-              </div>
-              <div className="flex justify-between text-white font-bold text-base pt-2 border-t border-slate-800">
-                <span>Total</span>
-                <span>₹{cart.total_amount}</span>
-              </div>
-              {cart.eta && (
-                <div className="flex items-center gap-1.5 text-xs text-slate-400 pt-1">
-                  <Clock className="w-3.5 h-3.5 text-orange-400" />
-                  <span>
-                    Estimated delivery: <strong className="text-slate-200">{cart.eta.eta_minutes} min</strong> ({cart.eta.prep_minutes}m prep + {cart.eta.travel_minutes}m travel + {cart.eta.buffer_minutes}m pickup)
-                  </span>
-                </div>
-              )}
-              {cart.requires_high_value_confirm && (
-                <div className="mt-2 flex items-start gap-2 text-xs bg-amber-500/10 border border-amber-500/40 text-amber-300 rounded-lg p-2.5">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>High-value order (&gt; ₹{cart.high_value_threshold}): double confirmation required before placement.</span>
-                </div>
-              )}
-            </div>
-
-            <button
-              onClick={onPreviewOrder}
-              disabled={busy}
-              className="mt-4 w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-sm transition disabled:opacity-60"
-            >
-              Generate Order Preview &amp; Confirmation ID
-            </button>
-          </>
-        )}
       </div>
 
-      {/* Order Preview & Confirmation Gate */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-base font-semibold text-white">Confirmation Security Gate</h2>
-          </div>
-          {preview && (
-            <button onClick={onCancelPreview} className="text-xs text-slate-400 hover:text-white">
-              Dismiss
-            </button>
-          )}
-        </div>
-
-        {!preview ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center py-10 text-slate-500 text-sm px-6">
-            <ShieldCheck className="w-10 h-10 mb-3 opacity-40 text-emerald-500" />
-            <p className="font-medium text-slate-300 mb-1">Two-step confirmation required</p>
-            <p className="text-xs leading-relaxed">
-              No order can ever be placed directly. Calling <code className="text-orange-300">preview_order</code> revalidates diet, allergens, and restaurant availability, then issues a single-use expiring <code className="text-orange-300">confirmation_id</code> bound to your authenticated account.
-            </p>
-          </div>
-        ) : (
-          <div className="flex-1 flex flex-col space-y-4">
-            <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-xs">
-              <div className="flex items-center gap-1.5 text-emerald-300 font-semibold mb-1">
-                <CheckCircle2 className="w-4 h-4" /> All Backend Safety Checks Passed
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Live Cart */}
+        <div className="lg:col-span-7 bg-white border border-[#E9EDE5] rounded-3xl p-5 sm:p-7 shadow-card">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-2xl bg-[#E9F2E3] text-[#355C36] flex items-center justify-center">
+                <ShoppingBag className="w-4 h-4" />
               </div>
-              <div className="text-slate-300 font-mono break-all">
-                confirmation_id: <span className="text-white font-semibold">{preview.confirmation_id}</span>
-              </div>
-              <div className="text-slate-400 mt-1">
-                Single-use token • Expires in {Math.round(preview.ttl_seconds / 60)} min • Bound to your JWT user ID
+              <div>
+                <h2 className="font-display text-lg font-medium text-[#30362F]">Live Cart</h2>
+                {!isEmpty && (
+                  <p className="text-xs text-[#858B80]">
+                    {cart.item_count} item{cart.item_count === 1 ? '' : 's'} from {cart.restaurant?.name}
+                  </p>
+                )}
               </div>
             </div>
+            {!isEmpty && (
+              <button
+                onClick={onClearCart}
+                disabled={busy}
+                className="text-xs font-medium text-[#858B80] hover:text-[#A44636] flex items-center gap-1.5 px-3 py-1.5 rounded-full hover:bg-[#FDF1EE] transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Clear cart
+              </button>
+            )}
+          </div>
 
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-2">
-              <div className="font-semibold text-white">{preview.restaurant.name} ({preview.restaurant.id})</div>
-              <div className="text-slate-400">Deliver to: <span className="text-slate-200">{preview.delivery_address.line1}</span></div>
-              <div className="border-t border-slate-800 pt-2 space-y-1">
-                {preview.items.map((it) => (
-                  <div key={it.dish_id} className="flex justify-between text-slate-300">
-                    <span>{it.quantity}× {it.name}</span>
-                    <span>₹{it.line_total}</span>
+          {isEmpty ? (
+            <div className="py-14 text-center">
+              <div className="w-16 h-16 mx-auto rounded-full bg-[#E9F2E3] text-[#75B64A] flex items-center justify-center mb-4">
+                <ShoppingBag className="w-7 h-7" />
+              </div>
+              <h3 className="font-display text-lg font-medium text-[#30362F]">Your basket is empty</h3>
+              <p className="text-sm text-[#858B80] mt-1.5 max-w-sm mx-auto">
+                Explore curated restaurants or ask Twiggy Genie to build a personalised, allergen-safe meal for you.
+              </p>
+              {onBrowseRestaurants && (
+                <button
+                  onClick={onBrowseRestaurants}
+                  className="mt-6 inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#355C36] hover:bg-[#2B4B2C] text-white text-sm font-medium transition shadow-card"
+                >
+                  <span>Explore Restaurants</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="mb-5 pb-4 border-b border-[#E9EDE5] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-display font-medium text-[#30362F]">{cart.restaurant?.name}</div>
+                  <div className="text-xs text-[#858B80] mt-0.5">
+                    {cart.restaurant?.cuisine} • {cart.restaurant?.city} • {cart.restaurant?.rating} ★
+                  </div>
+                </div>
+                {cart.user_budget ? (
+                  <span
+                    className={`text-xs px-3 py-1 rounded-full font-medium ${
+                      cart.within_user_budget
+                        ? 'bg-[#E9F2E3] text-[#355C36]'
+                        : 'bg-[#FDF1EE] text-[#A44636]'
+                    }`}
+                  >
+                    {cart.within_user_budget
+                      ? `Within ₹${cart.user_budget} budget`
+                      : `Over ₹${cart.user_budget} budget`}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="space-y-3.5">
+                {cart.items.map((item) => (
+                  <div
+                    key={item.dish_id}
+                    className="flex items-center gap-3.5 p-3 rounded-2xl bg-[#F7F9F4] border border-[#E9EDE5]"
+                  >
+                    <img
+                      src={getDishImage({ name: item.name, veg_type: item.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                      alt={item.name}
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover bg-white border border-[#E9EDE5] shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <DietDot vegType={item.veg_type} />
+                        <span className="text-sm font-medium text-[#30362F] truncate">{item.name}</span>
+                        {item.jain_friendly && (
+                          <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-full bg-[#DCEFD0] text-[#355C36] font-medium">
+                            Jain
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#858B80] mt-1">
+                        ₹{item.unit_price} each • {item.prep_minutes} min prep • <span className="font-mono">{item.dish_id}</span>
+                      </div>
+                      {item.allergens.length > 0 && (
+                        <div className="text-[11px] text-[#858B80] mt-0.5 capitalize">
+                          Allergens: {item.allergens.map((a) => a.replace('_', ' ')).join(', ')}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 sm:gap-3 shrink-0">
+                      <div className="flex items-center gap-1.5 bg-white border border-[#E9EDE5] rounded-full px-1.5 py-1">
+                        <button
+                          disabled={busy}
+                          onClick={() => onUpdateQty(item.dish_id, item.quantity - 1)}
+                          aria-label={`Decrease quantity of ${item.name}`}
+                          className="w-7 h-7 rounded-full hover:bg-[#E9F2E3] text-[#355C36] flex items-center justify-center transition"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-5 text-center text-sm font-medium text-[#30362F]">{item.quantity}</span>
+                        <button
+                          disabled={busy}
+                          onClick={() => onUpdateQty(item.dish_id, item.quantity + 1)}
+                          aria-label={`Increase quantity of ${item.name}`}
+                          className="w-7 h-7 rounded-full hover:bg-[#E9F2E3] text-[#355C36] flex items-center justify-center transition"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <span className="w-16 text-right text-sm font-semibold text-[#355C36]">₹{item.line_total}</span>
+                    </div>
                   </div>
                 ))}
               </div>
-              <div className="border-t border-slate-800 pt-2 flex justify-between font-bold text-sm text-white">
-                <span>Final Total</span>
-                <span className="text-orange-300">₹{preview.total_amount}</span>
+
+              {/* Price Breakdown */}
+              <div className="mt-6 p-5 rounded-2xl bg-[#E9F2E3]/70 border border-[#DCEFD0] space-y-2 text-sm">
+                <div className="flex justify-between text-[#30362F]/80">
+                  <span>Subtotal</span>
+                  <span>₹{cart.subtotal}</span>
+                </div>
+                <div className="flex justify-between text-[#30362F]/80">
+                  <span>Delivery fee ({cart.eta?.distance_km ?? 0} km)</span>
+                  <span>₹{cart.delivery_fee}</span>
+                </div>
+                <div className="flex justify-between text-[#30362F]/80">
+                  <span>Taxes (5%)</span>
+                  <span>₹{cart.tax}</span>
+                </div>
+                <div className="flex justify-between text-[#30362F] font-semibold text-base pt-3 mt-1 border-t border-[#DCEFD0]">
+                  <span>Total</span>
+                  <span className="text-[#355C36]">₹{cart.total_amount}</span>
+                </div>
+                {cart.eta && (
+                  <div className="flex items-center gap-1.5 text-xs text-[#355C36] pt-1">
+                    <Clock className="w-3.5 h-3.5 text-[#75B64A]" />
+                    <span>
+                      Estimated delivery: <strong>{cart.eta.eta_minutes} min</strong> ({cart.eta.prep_minutes}m prep + {cart.eta.travel_minutes}m travel + {cart.eta.buffer_minutes}m pickup)
+                    </span>
+                  </div>
+                )}
               </div>
-              <div className="text-slate-400">ETA: {preview.eta.eta_minutes} min ({preview.eta.prep_minutes}m prep + {preview.eta.travel_minutes}m travel)</div>
+
+              {cart.requires_high_value_confirm && (
+                <div className="mt-4 flex items-start gap-2.5 text-xs bg-[#FBF4DE] border border-[#F4D58B] text-[#6B5016] rounded-2xl p-3.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#B8891F]" />
+                  <span>
+                    <strong>High-value order (&gt; ₹{cart.high_value_threshold}):</strong> an explicit second confirmation is required before placement.
+                  </span>
+                </div>
+              )}
+
+              <button
+                onClick={onPreviewOrder}
+                disabled={busy}
+                className="mt-5 w-full py-3.5 rounded-full bg-[#355C36] hover:bg-[#2B4B2C] text-white font-medium text-sm transition shadow-card disabled:opacity-60"
+              >
+                Generate Order Preview &amp; Confirmation ID
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Confirmation Security Gate */}
+        <div className="lg:col-span-5 bg-white border border-[#E9EDE5] rounded-3xl p-5 sm:p-7 shadow-card">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-2xl bg-[#E9F2E3] text-[#75B64A] flex items-center justify-center">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <h2 className="font-display text-lg font-medium text-[#30362F]">Confirmation Security Gate</h2>
             </div>
-
-            {preview.budget_warning && (
-              <div className="text-xs bg-amber-500/10 border border-amber-500/40 text-amber-300 rounded-lg p-2.5 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{preview.budget_warning}</span>
-              </div>
+            {preview && (
+              <button
+                onClick={onCancelPreview}
+                className="text-xs font-medium text-[#858B80] hover:text-[#30362F]"
+              >
+                Dismiss
+              </button>
             )}
-
-            {preview.requires_high_value_confirm && (
-              <div className="text-xs bg-red-500/10 border border-red-500/40 text-red-300 rounded-lg p-3">
-                <strong>Double Confirmation Required (&gt; ₹{preview.high_value_threshold}):</strong> This order totals ₹{preview.total_amount}. Backend will reject <code className="text-white">place_order</code> unless <code className="text-white">high_value_confirmed=true</code>.
-              </div>
-            )}
-
-            <button
-              disabled={busy}
-              onClick={() => onPlaceOrder(preview.confirmation_id, preview.requires_high_value_confirm)}
-              className={`mt-auto w-full py-3 rounded-xl font-semibold text-sm text-white transition disabled:opacity-60 ${
-                preview.requires_high_value_confirm
-                  ? 'bg-amber-600 hover:bg-amber-500'
-                  : 'bg-emerald-600 hover:bg-emerald-500'
-              }`}
-            >
-              {preview.requires_high_value_confirm
-                ? `Double-Confirm & Place Order (₹${preview.total_amount})`
-                : `Approve & Place Order (₹${preview.total_amount})`}
-            </button>
           </div>
-        )}
+
+          {!preview ? (
+            <div className="py-10 px-4 text-center rounded-2xl bg-[#F7F9F4] border border-dashed border-[#D5DEC9]">
+              <div className="w-14 h-14 mx-auto rounded-full bg-[#E9F2E3] text-[#355C36] flex items-center justify-center mb-3">
+                <ShieldCheck className="w-7 h-7" />
+              </div>
+              <p className="font-display font-medium text-[#30362F] text-sm mb-1.5">
+                Two-step confirmation required
+              </p>
+              <p className="text-xs text-[#858B80] leading-relaxed">
+                No order can ever be placed directly. Calling{' '}
+                <code className="px-1.5 py-0.5 rounded bg-white border border-[#E9EDE5] text-[#355C36]">
+                  preview_order
+                </code>{' '}
+                revalidates diet, allergens, budget, and restaurant availability, then issues a single-use expiring{' '}
+                <code className="px-1.5 py-0.5 rounded bg-white border border-[#E9EDE5] text-[#355C36]">
+                  confirmation_id
+                </code>{' '}
+                bound to your account.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="bg-[#E9F2E3] border border-[#C9E1BA] rounded-2xl p-4 text-xs">
+                <div className="flex items-center gap-1.5 text-[#355C36] font-semibold mb-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-[#75B64A]" /> All Backend Safety Checks Passed
+                </div>
+                <div className="text-[#30362F] font-mono break-all text-[11px] bg-white/80 rounded-lg px-2.5 py-1.5 border border-[#DCEFD0]">
+                  confirmation_id: <strong>{preview.confirmation_id}</strong>
+                </div>
+                <div className="text-[#355C36]/80 mt-2">
+                  Single-use token • Expires in {Math.round(preview.ttl_seconds / 60)} min • Bound to your JWT user ID
+                </div>
+              </div>
+
+              <div className="bg-[#F7F9F4] border border-[#E9EDE5] rounded-2xl p-4 text-xs space-y-2.5">
+                <div className="font-display font-medium text-sm text-[#30362F]">
+                  {preview.restaurant.name} ({preview.restaurant.id})
+                </div>
+                <div className="text-[#858B80]">
+                  Deliver to: <span className="text-[#30362F] font-medium">{preview.delivery_address.line1}</span>
+                </div>
+                <div className="border-t border-[#E9EDE5] pt-2.5 space-y-1.5">
+                  {preview.items.map((it) => (
+                    <div key={it.dish_id} className="flex justify-between text-[#30362F]">
+                      <span>{it.quantity}× {it.name}</span>
+                      <span className="font-medium">₹{it.line_total}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="border-t border-[#E9EDE5] pt-2.5 flex justify-between font-semibold text-sm text-[#30362F]">
+                  <span>Final Total</span>
+                  <span className="text-[#355C36]">₹{preview.total_amount}</span>
+                </div>
+                <div className="text-[#858B80]">
+                  ETA: {preview.eta.eta_minutes} min ({preview.eta.prep_minutes}m prep + {preview.eta.travel_minutes}m travel)
+                </div>
+              </div>
+
+              {preview.budget_warning && (
+                <div className="text-xs bg-[#FBF4DE] border border-[#F4D58B] text-[#6B5016] rounded-xl p-3 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-[#B8891F]" />
+                  <span>{preview.budget_warning}</span>
+                </div>
+              )}
+
+              {preview.requires_high_value_confirm && (
+                <div className="text-xs bg-[#FDF1EE] border border-[#ECC3B9] text-[#A44636] rounded-xl p-3.5 leading-relaxed">
+                  <strong>Double Confirmation Required (&gt; ₹{preview.high_value_threshold}):</strong> This order totals ₹{preview.total_amount}. Backend rejects{' '}
+                  <code className="px-1 rounded bg-white">place_order</code> unless{' '}
+                  <code className="px-1 rounded bg-white">high_value_confirmed=true</code>.
+                </div>
+              )}
+
+              <button
+                disabled={busy}
+                onClick={() => onPlaceOrder(preview.confirmation_id, preview.requires_high_value_confirm)}
+                className={`w-full py-3.5 rounded-full font-medium text-sm text-white transition shadow-card disabled:opacity-60 ${
+                  preview.requires_high_value_confirm
+                    ? 'bg-[#B8891F] hover:bg-[#9C7317]'
+                    : 'bg-[#75B64A] hover:bg-[#5E9A38]'
+                }`}
+              >
+                {preview.requires_high_value_confirm
+                  ? `Double-Confirm & Place Order (₹${preview.total_amount})`
+                  : `Approve & Place Order (₹${preview.total_amount})`}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
