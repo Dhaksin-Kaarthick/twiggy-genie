@@ -32,7 +32,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
+from app.config import get_settings, resolve_repo_path
 from app.guardrails import detect_prompt_injection
 from app.models import Address, Dish, Restaurant, User, UserProfile
 from app.security import hash_password
@@ -210,10 +210,14 @@ def seed_demo_user(session: Session) -> None:
 
 def run_ingestion(dataset_path: str | None = None, report_path: str | None = None, skip_demo_user: bool = False) -> dict[str, Any]:
     settings = get_settings()
-    dataset_dir = Path(dataset_path or os.environ.get("DATASET_PATH") or settings.DATASET_PATH)
-    reports_dir = Path(report_path).parent if report_path else Path(settings.REPORTS_DIR)
+    dataset_dir = resolve_repo_path(dataset_path or os.environ.get("DATASET_PATH") or settings.DATASET_PATH)
+    if report_path:
+        final_report_path = resolve_repo_path(report_path)
+        reports_dir = final_report_path.parent
+    else:
+        reports_dir = resolve_repo_path(os.environ.get("REPORTS_DIR") or settings.REPORTS_DIR)
+        final_report_path = reports_dir / "ingestion_report.json"
     reports_dir.mkdir(parents=True, exist_ok=True)
-    final_report_path = Path(report_path) if report_path else (reports_dir / "ingestion_report.json")
 
     restaurants_file = dataset_dir / "restaurants.json"
     dishes_file = dataset_dir / "dishes.json"

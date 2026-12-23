@@ -7,6 +7,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def resolve_repo_path(value: str | Path) -> Path:
+    """Resolve a path relative to the repository root when not absolute.
+
+    Preserves explicitly supplied absolute paths (and expands `~`).
+    """
+    p = Path(value).expanduser()
+    return p.resolve() if p.is_absolute() else (PROJECT_ROOT / p).resolve()
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(PROJECT_ROOT / ".env"),
@@ -18,9 +27,9 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie"
     SYNC_DATABASE_URL: str = "postgresql+psycopg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie"
 
-    # Dataset & reports
-    DATASET_PATH: str = str(PROJECT_ROOT / "dataset")
-    REPORTS_DIR: str = str(PROJECT_ROOT / "reports")
+    # Dataset & reports (relative paths resolve against PROJECT_ROOT)
+    DATASET_PATH: str = "dataset"
+    REPORTS_DIR: str = "reports"
 
     # Security
     JWT_SECRET_KEY: str = "dev-twiggy-genie-secret-change-in-production-9f8e7d6c5b4a"
@@ -58,6 +67,14 @@ class Settings(BaseSettings):
     # Commerce pricing defaults
     DELIVERY_FEE_BASE_INR: int = 29
     TAX_RATE: float = 0.05
+
+    @property
+    def dataset_dir(self) -> Path:
+        return resolve_repo_path(self.DATASET_PATH)
+
+    @property
+    def reports_dir(self) -> Path:
+        return resolve_repo_path(self.REPORTS_DIR)
 
     @property
     def cors_origins_list(self) -> List[str]:

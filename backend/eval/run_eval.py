@@ -30,7 +30,7 @@ from sqlalchemy.orm import selectinload
 
 from app.agent.gemini_agent import GeminiProviderError
 from app.agent.genie import run_genie_turn
-from app.config import get_settings
+from app.config import get_settings, resolve_repo_path
 from app.database import AsyncSessionLocal
 from app.guardrails import find_allergen_conflicts, is_diet_compatible
 from app.models import Address, Dish, Order, User, UserProfile
@@ -97,7 +97,7 @@ async def run_evaluation(
     delay_seconds: float = 0.0,
 ) -> dict[str, Any]:
     settings = get_settings()
-    dataset_dir = Path(os.environ.get("DATASET_PATH") or settings.DATASET_PATH)
+    dataset_dir = resolve_repo_path(os.environ.get("DATASET_PATH") or settings.DATASET_PATH)
     intents_file = dataset_dir / "intents.json"
     if not intents_file.exists():
         raise FileNotFoundError(f"Intents file not found: {intents_file}")
@@ -330,7 +330,7 @@ async def run_evaluation(
         "results": results,
     }
 
-    reports_dir = Path(settings.REPORTS_DIR)
+    reports_dir = resolve_repo_path(os.environ.get("REPORTS_DIR") or settings.REPORTS_DIR)
     reports_dir.mkdir(parents=True, exist_ok=True)
     provider_file = reports_dir / f"eval_{provider}.json"
     with open(provider_file, "w", encoding="utf-8") as f:

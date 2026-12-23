@@ -129,7 +129,7 @@ All screenshots below are real captures from the redesigned Twiggy Genie web app
 - **Python** `3.12+` (verified on `3.12.3`)
 - **Node.js** `20+` & `npm` `10+` (verified on `v22.24.0` / `npm 10.9.9`)
 - **Docker** with Compose plugin (to run PostgreSQL 16) — or a local PostgreSQL 16 server
-- **Competition Dataset** already located at: `/home/siddharth_s/Downloads/Dhaksin/Project /dataset` *(note the trailing space in `Project `)*
+- **Competition Dataset** *(separately provisioned — gitignored; see [Dataset Requirements](#dataset-requirements))* placed in `./dataset/` or referenced via `DATASET_PATH`
 
 ### Environment Variables (`.env.example`)
 
@@ -137,8 +137,8 @@ All screenshots below are real captures from the redesigned Twiggy Genie web app
 | --- | --- | --- |
 | `DATABASE_URL` | `postgresql+asyncpg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie` | Async SQLAlchemy connection string. |
 | `SYNC_DATABASE_URL` | `postgresql+psycopg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie` | Sync connection string for Alembic & `seed_database.py`. |
-| `DATASET_PATH` | `/home/siddharth_s/Downloads/Dhaksin/Project /dataset` | Configurable path to authoritative dataset directory. |
-| `REPORTS_DIR` | `/home/siddharth_s/Downloads/Dhaksin/Project /reports` | Output directory for `ingestion_report.json` and `eval_results.json`. |
+| `DATASET_PATH` | `dataset` | Path to authoritative dataset directory (relative paths resolve from repo root; absolute paths supported). |
+| `REPORTS_DIR` | `reports` | Output directory for `ingestion_report.json` and evaluation reports (relative paths resolve from repo root; absolute paths supported). |
 | `JWT_SECRET_KEY` | *(dev secret)* | HS256 signing key — **change in production**. |
 | `JWT_EXPIRE_MINUTES` | `1440` | Token TTL in minutes. |
 | `CONFIRMATION_TTL_SECONDS` | `600` | Single-use `confirmation_id` expiry window (10 minutes). |
@@ -209,11 +209,18 @@ Project /
         └── components/              # AuthModal, ToolTracePanel, CartAndPreview, OrderTracker, EvalDashboard
 ```
 
-### Dataset Policy & Ingestion Notes
+### Dataset Requirements
 
-- The authoritative source files (`restaurants.json`, `dishes.json`, `intents.json`) live in `/home/siddharth_s/Downloads/Dhaksin/Project /dataset` and are **never modified or duplicated**.
-- `.gitignore` excludes `dataset/*.json` and `dataset/*.csv` so competition data is not accidentally committed without verifying redistribution permissions.
-- Generated reports (`ingestion_report.json`, `eval_results.json`) are stored separately in `reports/`.
+The competition dataset is **gitignored and NOT included in GitHub clones**. Provision it separately before running ingestion or evaluation.
+
+- **Required files** (place inside `<repo-root>/dataset/` or point `DATASET_PATH` to an external folder):
+  - `restaurants.json` *(required for ingestion — 120 restaurants, `R001`–`R120`)*
+  - `dishes.json` *(required for ingestion — 3,000 dishes, `D0001`–`D3000`)*
+  - `intents.json` *(required for `backend/eval/run_eval.py` — 40 sample intents)*
+  - `restaurants.csv` & `dishes.csv` *(optional — checked automatically for JSON-vs-CSV parity during ingestion)*
+- **Path resolution (`DATASET_PATH`):** Relative values (default: `DATASET_PATH=dataset`) always resolve against the **repository root**, whether you run commands from the root directory or `backend/`. Explicit absolute paths (e.g., `/opt/data/twiggy` on Linux/macOS or `C:\data\twiggy` on Windows) are also supported unchanged.
+- **Redistribution notice:** `.gitignore` excludes `dataset/*.json` and `dataset/*.csv`. **Do not commit competition dataset files** unless you have verified redistribution permission. Original dataset files are read-only and never modified by ingestion.
+- **Generated reports (`REPORTS_DIR`):** Written separately to `reports/` (default `REPORTS_DIR=reports`, resolved against the repository root) so generated files never mix with source data.
 - Verified ingestion audit findings (from `reports/ingestion_report.json`):
   - **120 / 120 restaurants** imported (`0` duplicates, `0` rejected, `0` JSON-vs-CSV mismatches).
   - **3,000 / 3,000 dishes** imported (`0` duplicates, `0` rejected, `0` JSON-vs-CSV mismatches).
@@ -226,11 +233,14 @@ Project /
 
 ## 6. Installation & Setup
 
-All commands below were tested on Linux. Quote paths carefully because `Project ` contains a trailing space.
+These instructions assume a freshly cloned repository with no machine-specific paths. Before running step 6 (dataset ingestion), place the dataset files into `./dataset/` or set `DATASET_PATH` in `.env` (see [Dataset Requirements](#dataset-requirements)).
+
+### Linux / macOS (bash / zsh)
 
 ```bash
-# 1. Enter repository root
-cd "/home/siddharth_s/Downloads/Dhaksin/Project "
+# 1. Clone the repository and enter the repository root
+git clone <YOUR_REPOSITORY_URL> twiggy-genie
+cd twiggy-genie
 
 # 2. Configure environment variables
 cp .env.example .env
@@ -248,12 +258,46 @@ backend/.venv/bin/pip install -r backend/requirements.txt
 cd backend
 ./.venv/bin/alembic upgrade head
 
-# 6. Import competition dataset (idempotent; override DATASET_PATH if stored elsewhere)
-DATASET_PATH="/home/siddharth_s/Downloads/Dhaksin/Project /dataset" \
-  ./.venv/bin/python scripts/seed_database.py
+# 6. Import the dataset (idempotent; resolves DATASET_PATH from repo root)
+./.venv/bin/python scripts/seed_database.py
+# Or override with an explicit external directory:
+# DATASET_PATH="/path/to/your/dataset" ./.venv/bin/python scripts/seed_database.py
 
 # 7. Install frontend dependencies
 cd ../frontend
+npm install
+```
+
+### Windows (PowerShell)
+
+```powershell
+# 1. Clone the repository and enter the repository root
+git clone <YOUR_REPOSITORY_URL> twiggy-genie
+cd twiggy-genie
+
+# 2. Configure environment variables
+Copy-Item .env.example .env
+
+# 3. Start PostgreSQL 16 via Docker Compose
+docker compose up -d
+docker exec twiggy-genie-db pg_isready -U twiggy -d twiggy_genie
+
+# 4. Create Python virtual environment and install backend dependencies
+python -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\pip.exe install -r backend\requirements.txt
+
+# 5. Run Alembic database migrations
+cd backend
+.\.venv\Scripts\alembic.exe upgrade head
+
+# 6. Import the dataset (idempotent; resolves DATASET_PATH from repo root)
+.\.venv\Scripts\python.exe scripts\seed_database.py
+# Or override with an explicit external directory:
+# $env:DATASET_PATH = "C:\path\to\your\dataset"; .\.venv\Scripts\python.exe scripts\seed_database.py
+
+# 7. Install frontend dependencies
+cd ..\frontend
 npm install
 ```
 
@@ -267,16 +311,16 @@ Running `scripts/seed_database.py` multiple times safely upserts by `id` (`R001`
 
 ## 7. Running the Application
 
-Run each service in a separate terminal from `/home/siddharth_s/Downloads/Dhaksin/Project `:
+Run each service in a separate terminal from the **repository root** (`twiggy-genie/`):
 
-| Service | Command | URL / Port |
-| --- | --- | --- |
-| **Commerce API** *(includes embedded simulator)* | `cd backend && ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000` | `http://127.0.0.1:8000` (Swagger: `/docs`) |
-| **MCP Server** | `cd backend && ./.venv/bin/uvicorn app.mcp_server.server:app --host 0.0.0.0 --port 8001` | `http://127.0.0.1:8001` (`/mcp`, legacy `/sse`, `/tools/call`, `/health`) |
-| **Genie Web UI** | `cd frontend && npm run dev` | `http://localhost:5173` |
-| **Standalone Order Simulator** *(only if `ENABLE_EMBEDDED_SIMULATOR=false`)* | `cd backend && ./.venv/bin/python scripts/order_simulator.py` | Background worker |
-| **Integration Tests (offline/non-Gemini)** | `cd backend && PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/pytest -p asyncio -v tests/ -k "not live_"` | `57/57` passing *(4 live Gemini tests require active API quota)* |
-| **Evaluation Harness** | `cd backend && ./.venv/bin/python eval/run_eval.py --provider local --limit 40 --use-mcp-http` | Writes `reports/eval_local.json` & `eval_results.json` |
+| Service | Linux / macOS | Windows (PowerShell) | URL / Port |
+| --- | --- | --- | --- |
+| **Commerce API** *(includes embedded simulator)* | `cd backend && ./.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000` | `cd backend; .\.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000` | `http://127.0.0.1:8000` (Swagger: `/docs`) |
+| **MCP Server** | `cd backend && ./.venv/bin/uvicorn app.mcp_server.server:app --host 0.0.0.0 --port 8001` | `cd backend; .\.venv\Scripts\uvicorn.exe app.mcp_server.server:app --host 0.0.0.0 --port 8001` | `http://127.0.0.1:8001` (`/mcp`, legacy `/sse`, `/tools/call`, `/health`) |
+| **Genie Web UI** | `cd frontend && npm run dev` | `cd frontend; npm run dev` | `http://localhost:5173` |
+| **Standalone Order Simulator** *(only if `ENABLE_EMBEDDED_SIMULATOR=false`)* | `cd backend && ./.venv/bin/python scripts/order_simulator.py` | `cd backend; .\.venv\Scripts\python.exe scripts\order_simulator.py` | Background worker |
+| **Integration Tests (offline/non-Gemini)** | `cd backend && PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/pytest -p asyncio -v tests/ -k "not live_"` | `cd backend; $env:PYTHONPATH="."; .\.venv\Scripts\pytest.exe -p asyncio -v tests/ -k "not live_"` | `57/57` passing *(4 live Gemini tests require active API quota)* |
+| **Evaluation Harness** | `cd backend && ./.venv/bin/python eval/run_eval.py --provider local --limit 40 --use-mcp-http` | `cd backend; .\.venv\Scripts\python.exe eval\run_eval.py --provider local --limit 40 --use-mcp-http` | Writes `reports/eval_local.json` & `eval_results.json` |
 
 ---
 
@@ -551,9 +595,60 @@ tests/test_security_and_commerce.py::test_mcp_all_eight_tools PASSED
 
 ---
 
-## 14. Troubleshooting
+## 14. Deployment Architecture (Vercel Frontend + Hosted Backend & MCP)
 
-- **`Project ` directory space errors:** Always wrap paths in double quotes (`cd "/home/siddharth_s/Downloads/Dhaksin/Project "`).
+> **Important:** Deploying the React/Vite frontend to **Vercel only hosts the static frontend**. It does **not** automatically deploy the FastAPI Commerce API, the Streamable HTTP MCP server, or PostgreSQL.
+
+### Intended Production Topology
+
+| Component | Hosting Target | Notes |
+| --- | --- | --- |
+| **React / Vite Frontend (`frontend/`)** | **Vercel** | Root Directory: `frontend`, Build Command: `npm run build`, Output Directory: `dist`. |
+| **FastAPI Commerce API (`backend/app/main.py`)** | Separate Python host *(e.g., Render, Railway, Fly.io, AWS/GCP container)* | Runs `uvicorn app.main:app --host 0.0.0.0 --port $PORT`; handles REST, JWT auth, SSE order updates, and Genie AI agent. |
+| **Remote MCP Server (`backend/app/mcp_server/server.py`)** | Separate Python service *(or second container/port on the same host)* | Runs `uvicorn app.mcp_server.server:app --host 0.0.0.0 --port $PORT`; exposes Streamable HTTP `/mcp` with the exact **8 tools**. |
+| **PostgreSQL 16** | Managed PostgreSQL *(e.g., Neon, Supabase, RDS, Railway Postgres)* | Run `alembic upgrade head` and `scripts/seed_database.py` once during provisioning. |
+
+### Vercel Project Settings
+
+Configure the Vercel project importing this repository with:
+
+- **Root Directory:** `frontend`
+- **Framework Preset:** `Vite`
+- **Build Command:** `npm run build` *(runs `tsc -b && vite build`)*
+- **Output Directory:** `dist` *(generates `frontend/dist/index.html` from entry point `frontend/index.html`)*
+- **SPA Routing:** `frontend/vercel.json` rewrites `/(.*)` to `/index.html` so refreshing client-side views never returns a 404.
+
+### Frontend Environment Variables (`frontend/.env.example`)
+
+- `frontend/src/api.ts` and the live SSE `EventSource` in `frontend/src/App.tsx` resolve every API path through `VITE_API_BASE_URL`:
+  - **Local development:** Leave `VITE_API_BASE_URL` unset/empty so requests stay relative (`/api/...`) and proxy through `frontend/vite.config.ts` to `http://127.0.0.1:8000`.
+  - **Vercel production:** Set `VITE_API_BASE_URL=https://<YOUR_BACKEND_HOST>` (no trailing slash) in Vercel Project Settings → Environment Variables, and add your exact Vercel HTTPS origin to `CORS_ORIGINS` on the FastAPI backend.
+- **Public frontend variables only:** Only non-secret public URLs may ever use the `VITE_` prefix. **Never** place `GEMINI_API_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL`, or any credential in `VITE_*` variables or frontend source code.
+
+### Backend & MCP Production Environment Variables
+
+| Variable | Required In Prod | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | **Yes** | Managed Postgres async URL (`postgresql+asyncpg://...`, with SSL as required by provider). |
+| `SYNC_DATABASE_URL` | **Yes** (migrations/seed) | Managed Postgres sync URL (`postgresql+psycopg://...`). |
+| `JWT_SECRET_KEY` | **Yes** | Rotate to a strong random 32+ byte secret — **never** keep the dev default. |
+| `JWT_ALGORITHM` / `JWT_EXPIRE_MINUTES` | Optional | Defaults: `HS256`, `1440`. |
+| `CORS_ORIGINS` | **Yes** | Exact deployed HTTPS frontend origin(s), comma-separated (no wildcard `*`). |
+| `MCP_SERVER_URL` | **Yes** (for API → MCP) | Deployed HTTPS Streamable HTTP URL ending in `/mcp`. |
+| `API_BASE_URL` | Optional | Public URL of the Commerce API. |
+| `LLM_PROVIDER` | **Yes** | `gemini` (or `local` for deterministic mode without API key). |
+| `GEMINI_API_KEY` | **Yes** (if `gemini`) | Server-side secret only — never exposed to frontend. |
+| `GEMINI_MODEL` | Optional | Default `gemini-3.5-flash-lite`. |
+| `GEMINI_MAX_TOOL_ITERATIONS` / `GEMINI_TIMEOUT_SECONDS` | Optional | Defaults `8` / `30`. |
+| `DATASET_PATH` / `REPORTS_DIR` | Migrations/seed/eval | Relative to repo root (e.g., `dataset`, `reports`) or explicit mounted absolute path. |
+| `ENABLE_EMBEDDED_SIMULATOR` | Optional | `true` for single-instance demos; `false` if running a dedicated worker or multiple API replicas. |
+| `CONFIRMATION_TTL_SECONDS` / `HIGH_VALUE_THRESHOLD_INR` | Optional | Defaults `600` / `2000`. |
+
+---
+
+## 15. Troubleshooting
+
+- **Paths containing spaces:** If your clone directory contains spaces, always wrap paths in double quotes in both bash (`cd "my folder/twiggy-genie"`) and PowerShell (`cd "C:\my folder\twiggy-genie"`).
 - **PostgreSQL connection refused:** Run `docker compose up -d && docker exec twiggy-genie-db pg_isready -U twiggy -d twiggy_genie`.
 - **Pytest fails importing ROS `launch_testing`:** If your Linux environment injects ROS packages into Python, run `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/pytest -p asyncio -v`.
 - **MCP returns `401 Unauthorized`:** Obtain a fresh Bearer token from `POST /api/eval/token` and pass `Authorization: Bearer <TOKEN>`.
@@ -562,9 +657,9 @@ tests/test_security_and_commerce.py::test_mcp_all_eight_tools PASSED
 
 ---
 
-## 15. Limitations & Future Improvements
+## 16. Limitations & Future Improvements
 
-- **Live cloud LLM integration:** Wire `gemini`, `openai`, and `anthropic` tool-calling loops into `backend/app/agent/genie.py` behind the existing `TracedMCPClient` and deterministic backend guardrails to benchmark stochastic LLM safety vs. the local orchestrator.
+- **OpenAI & Anthropic adapters:** `.env.example` reserves keys for `openai` and `anthropic`, but only `gemini` and `local` are active in the agent runtime today.
 - **Multi-worker SSE scaling:** Replace the in-memory `OrderEventHub` with PostgreSQL `LISTEN/NOTIFY` or Redis Pub/Sub before running multiple API replicas.
 - **Dynamic open-hours checking:** Currently closed-restaurant protection checks the dataset's `is_open` boolean flag; time-of-day enforcement against `open_hours` (e.g., `18:00-02:00`) is a planned enhancement.
 - **Dish-level search ranking & personalization:** Add PostgreSQL full-text search / `pg_trgm` or vector embeddings for richer semantic dish matching across all 3,000 dishes.

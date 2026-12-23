@@ -14,7 +14,7 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import { api, getToken, setToken } from './api';
+import { api, apiUrl, getToken, setToken } from './api';
 import AuthModal from './components/AuthModal';
 import { BrandLogo, LeafAccent } from './components/Botanicals';
 import CartAndPreview from './components/CartAndPreview';
@@ -213,7 +213,7 @@ export default function App() {
 
     const token = getToken();
     if (!token) return;
-    const es = new EventSource(`/api/events/orders?token=${encodeURIComponent(token)}`);
+    const es = new EventSource(apiUrl(`/api/events/orders?token=${encodeURIComponent(token)}`));
     es.onopen = () => setSseConnected(true);
     es.onerror = () => setSseConnected(false);
     es.onmessage = (evt) => {

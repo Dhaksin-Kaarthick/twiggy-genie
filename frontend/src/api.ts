@@ -2,6 +2,18 @@ import { CartState, Dish, EvalSummary, Order, OrderPreview, Restaurant, ToolTrac
 
 const TOKEN_KEY = 'twiggy_genie_token';
 
+/**
+ * Optional public backend origin (e.g. "https://api.example.com") for production
+ * deployments such as Vercel where Vite's local dev proxy is not present.
+ * Leave unset in local development to use relative "/api" paths via vite.config.ts.
+ */
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}${normalized}`;
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -23,7 +35,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(apiUrl(path), { ...options, headers });
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
@@ -121,7 +133,7 @@ export const api = {
     const token = getToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch('/api/agent/chat/stream', {
+    const res = await fetch(apiUrl('/api/agent/chat/stream'), {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
