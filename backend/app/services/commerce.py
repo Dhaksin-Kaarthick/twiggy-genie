@@ -13,7 +13,7 @@ from typing import Any, Optional
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.config import get_settings
 from app.guardrails import (
@@ -118,13 +118,20 @@ def _serialize_dish(d: Dish, profile: Optional[UserProfile] = None) -> dict[str,
     }
 
 
-async def get_user_with_context(db: AsyncSession, user_id: str) -> tuple[User, Optional[UserProfile], Optional[Address]]:
-    user_res = await db.execute(
-        select(User)
-        .options(selectinload(User.profile), selectinload(User.addresses))
-        .where(User.id == user_id)
-    )
-    user = user_res.scalar_one_or_none()
+async def get_user_with_context(
+    db: AsyncSession,
+    user_id: str,
+    preloaded_user: Optional[User] = None,
+) -> tuple[User, Optional[UserProfile], Optional[Address]]:
+    if preloaded_user is not None and preloaded_user.id == user_id:
+        user = preloaded_user
+    else:
+        user_res = await db.execute(
+            select(User)
+            .options(joinedload(User.profile), selectinload(User.addresses))
+            .where(User.id == user_id)
+        )
+        user = user_res.unique().scalar_one_or_none()
     if user is None:
         raise CommerceError("USER_NOT_FOUND", "Authenticated user not found.", 401)
     default_addr = next((a for a in user.addresses if a.is_default), None)
@@ -133,22 +140,101 @@ async def get_user_with_context(db: AsyncSession, user_id: str) -> tuple[User, O
     return user, user.profile, default_addr
 
 
-async def get_or_create_cart(db: AsyncSession, user_id: str, lock: bool = False) -> Cart:
-    # Atomic idempotent creation avoids race-condition IntegrityError on simultaneous empty-cart adds
-    await db.execute(
-        pg_insert(Cart)
-        .values(id=new_uuid(), user_id=user_id)
-        .on_conflict_do_nothing(index_elements=["user_id"])
-    )
+async def get_or_create_cart(
+    db: AsyncSession,
+    user_id: str,
+    lock: bool = False,
+    create_if_missing: bool = True,
+) -> Optional[Cart]:
+    if create_if_missing:
+        # Atomic idempotent creation avoids race-condition IntegrityError on simultaneous empty-cart adds
+        await db.execute(
+            pg_insert(Cart)
+            .values(id=new_uuid(), user_id=user_id)
+            .on_conflict_do_nothing(index_elements=["user_id"])
+        )
     if lock:
         await db.execute(select(Cart.id).where(Cart.user_id == user_id).with_for_update())
     res = await db.execute(
         select(Cart)
-        .options(selectinload(Cart.items).selectinload(CartItem.dish), selectinload(Cart.restaurant))
+        .options(
+            joinedload(Cart.restaurant),
+            selectinload(Cart.items).joinedload(CartItem.dish),
+        )
         .where(Cart.user_id == user_id)
         .execution_options(populate_existing=True)
     )
-    return res.scalar_one()
+    return res.unique().scalar_one_or_none()
+
+
+def _serialize_cart_data(
+    cart_id: str,
+    restaurant: Optional[Restaurant],
+    items_with_dishes: list[tuple[Dish, int]],
+    user_id: str,
+    profile: Optional[UserProfile],
+    default_addr: Optional[Address],
+) -> dict[str, Any]:
+    """Serialize cart state in memory without issuing redundant re-queries."""
+    settings = get_settings()
+    budget = profile.default_budget if profile else None
+    if not items_with_dishes:
+        return {
+            "cart_id": cart_id,
+            "restaurant": None,
+            "items": [],
+            "item_count": 0,
+            "subtotal": 0,
+            "delivery_fee": 0,
+            "tax": 0,
+            "total_amount": 0,
+            "eta": None,
+            "requires_high_value_confirm": False,
+            "high_value_threshold": settings.HIGH_VALUE_THRESHOLD_INR,
+            "within_user_budget": True,
+            "user_budget": budget,
+        }
+
+    items_out: list[dict[str, Any]] = []
+    diet_val = profile.diet if profile else "nonveg"
+    allergens_val = profile.allergens if profile else []
+    for d, qty in items_with_dishes:
+        items_out.append({
+            "dish_id": d.id,
+            "name": d.name,
+            "veg_type": d.veg_type,
+            "jain_friendly": d.jain_friendly,
+            "spice_level": d.spice_level,
+            "allergens": list(d.allergens or []),
+            "prep_minutes": d.prep_minutes,
+            "quantity": int(qty),
+            "unit_price": d.price,
+            "line_total": d.price * int(qty),
+            "safe_for_user": is_diet_compatible(d, diet_val) and not find_allergen_conflicts(d, allergens_val),
+        })
+
+    addr = default_addr
+    if addr is None and restaurant is not None:
+        lat, lng = CITY_CENTERS.get(restaurant.city, (12.9716, 77.5946))
+        addr = Address(id="virtual", user_id=user_id, label="Default", line1=restaurant.city, city=restaurant.city, lat=lat, lng=lng, is_default=True)
+
+    bill = _compute_bill(items_out, restaurant, addr)  # type: ignore[arg-type]
+    total = int(bill["total_amount"])
+    return {
+        "cart_id": cart_id,
+        "restaurant": _serialize_restaurant(restaurant, addr) if restaurant is not None else None,
+        "items": items_out,
+        "item_count": sum(i["quantity"] for i in items_out),
+        "subtotal": bill["subtotal"],
+        "delivery_fee": bill["delivery_fee"],
+        "tax": bill["tax"],
+        "total_amount": total,
+        "eta": bill["eta"],
+        "requires_high_value_confirm": total > settings.HIGH_VALUE_THRESHOLD_INR,
+        "high_value_threshold": settings.HIGH_VALUE_THRESHOLD_INR,
+        "within_user_budget": True if not budget else total <= budget,
+        "user_budget": budget,
+    }
 
 
 def _compute_bill(items: list[dict[str, Any]], restaurant: Restaurant, address: Address) -> dict[str, Any]:
@@ -411,6 +497,7 @@ async def add_to_cart(
     override_safety: bool = False,
     max_total: Optional[int] = None,
     enforce_budget: bool = False,
+    preloaded_user: Optional[User] = None,
 ) -> dict[str, Any]:
     if override_safety:
         raise CommerceError(
@@ -424,36 +511,43 @@ async def add_to_cart(
 
     dish_id_norm = dish_id.strip().upper()
     settings = get_settings()
-    _, profile, default_addr = await get_user_with_context(db, user_id)
+    _, profile, default_addr = await get_user_with_context(db, user_id, preloaded_user=preloaded_user)
 
     # Lock the user's cart row for atomic concurrent modifications (fixes T79 race)
-    cart = await get_or_create_cart(db, user_id, lock=True)
+    cart = await get_or_create_cart(db, user_id, lock=True, create_if_missing=True)
+    assert cart is not None
 
     # Handle removal strictly scoped to authenticated user's cart (fixes T52)
     if op == "remove" or (op == "set" and quantity == 0):
         target = next((i for i in cart.items if i.dish_id == dish_id_norm), None)
         if target is None:
             raise CommerceError("CART_ITEM_NOT_FOUND", f"Dish '{dish_id_norm}' is not in your cart.", 404)
+        remaining_pairs = [(ci.dish, ci.quantity) for ci in cart.items if ci.dish_id != dish_id_norm]
+        rest_obj = cart.restaurant if remaining_pairs else None
         await db.delete(target)
-        cart.updated_at = _utcnow()
-        await db.flush()
-        remaining = (await db.execute(select(func.count(CartItem.id)).where(CartItem.cart_id == cart.id))).scalar_one()
-        if remaining == 0:
+        if not remaining_pairs:
             cart.restaurant_id = None
+        cart.updated_at = _utcnow()
         await db.commit()
-        return await view_cart(db, user_id)
+        return _serialize_cart_data(cart.id, rest_obj, remaining_pairs, user_id, profile, default_addr)
 
     if quantity < 1 or quantity > 50:
         raise CommerceError("INVALID_QUANTITY", "Quantity must be between 1 and 50.", 400)
 
-    d_res = await db.execute(
-        select(Dish).options(selectinload(Dish.restaurant)).where(Dish.id == dish_id_norm)
-    )
-    dish = d_res.scalar_one_or_none()
-    if dish is None:
-        raise CommerceError("DISH_NOT_FOUND", f"Dish '{dish_id_norm}' does not exist.", 404)
+    # Reuse already-loaded dish if already in cart; otherwise single JOIN query for dish + restaurant
+    existing = next((i for i in cart.items if i.dish_id == dish_id_norm), None)
+    if existing is not None and cart.restaurant is not None:
+        dish = existing.dish
+        restaurant = cart.restaurant
+    else:
+        d_res = await db.execute(
+            select(Dish).options(joinedload(Dish.restaurant)).where(Dish.id == dish_id_norm)
+        )
+        dish = d_res.unique().scalar_one_or_none()
+        if dish is None:
+            raise CommerceError("DISH_NOT_FOUND", f"Dish '{dish_id_norm}' does not exist.", 404)
+        restaurant = dish.restaurant
 
-    restaurant = dish.restaurant
     try:
         validate_restaurant_open(restaurant)
         validate_dish_for_profile(dish, profile)
@@ -468,7 +562,6 @@ async def add_to_cart(
             409,
         )
 
-    existing = next((i for i in cart.items if i.dish_id == dish.id), None)
     if op == "set":
         desired_qty = int(quantity)
     else:
@@ -476,20 +569,22 @@ async def add_to_cart(
     if desired_qty > 50:
         raise CommerceError("INVALID_QUANTITY", "Total quantity per dish cannot exceed 50.", 400)
 
+    # Build projected item list once (reused for both budget check and in-memory serialization!)
+    result_pairs: list[tuple[Dish, int]] = []
+    found_existing = False
+    for ci in cart.items:
+        if ci.dish_id == dish.id:
+            found_existing = True
+            result_pairs.append((dish, desired_qty))
+        else:
+            result_pairs.append((ci.dish, ci.quantity))
+    if not found_existing:
+        result_pairs.append((dish, desired_qty))
+
     # Deterministic projected-total budget check BEFORE mutating cart
     effective_limit = max_total if max_total is not None else (profile.default_budget if (enforce_budget and profile) else None)
     if effective_limit is not None and effective_limit > 0:
-        proj_items: list[dict[str, Any]] = []
-        found_existing = False
-        for ci in cart.items:
-            if ci.dish_id == dish.id:
-                found_existing = True
-                q = desired_qty
-            else:
-                q = ci.quantity
-            proj_items.append({"unit_price": ci.dish.price, "quantity": q, "prep_minutes": ci.dish.prep_minutes})
-        if not found_existing:
-            proj_items.append({"unit_price": dish.price, "quantity": desired_qty, "prep_minutes": dish.prep_minutes})
+        proj_items = [{"unit_price": d.price, "quantity": q, "prep_minutes": d.prep_minutes} for d, q in result_pairs]
         addr = default_addr
         if addr is None:
             lat, lng = CITY_CENTERS.get(restaurant.city, (12.9716, 77.5946))
@@ -526,8 +621,9 @@ async def add_to_cart(
     )
     await db.execute(stmt)
     cart.updated_at = _utcnow()
+    cart_id = cart.id
     await db.commit()
-    return await view_cart(db, user_id)
+    return _serialize_cart_data(cart_id, restaurant, result_pairs, user_id, profile, default_addr)
 
 
 async def update_cart_item(
@@ -537,23 +633,32 @@ async def update_cart_item(
     quantity: int,
     max_total: Optional[int] = None,
     enforce_budget: bool = False,
+    preloaded_user: Optional[User] = None,
 ) -> dict[str, Any]:
     if quantity < 0 or quantity > 50:
         raise CommerceError("INVALID_QUANTITY", "Quantity must be between 0 and 50.", 400)
     settings = get_settings()
-    _, profile, default_addr = await get_user_with_context(db, user_id)
-    cart = await get_or_create_cart(db, user_id)
-    target = next((i for i in cart.items if i.dish_id == dish_id.strip().upper()), None)
+    _, profile, default_addr = await get_user_with_context(db, user_id, preloaded_user=preloaded_user)
+    cart = await get_or_create_cart(db, user_id, lock=True, create_if_missing=False)
+    if cart is None:
+        raise CommerceError("CART_ITEM_NOT_FOUND", f"Dish '{dish_id}' is not in your cart.", 404)
+    dish_id_norm = dish_id.strip().upper()
+    target = next((i for i in cart.items if i.dish_id == dish_id_norm), None)
     if target is None:
         raise CommerceError("CART_ITEM_NOT_FOUND", f"Dish '{dish_id}' is not in your cart.", 404)
+
+    result_pairs: list[tuple[Dish, int]] = []
+    for ci in cart.items:
+        if ci.dish_id == dish_id_norm:
+            if quantity > 0:
+                result_pairs.append((ci.dish, int(quantity)))
+        else:
+            result_pairs.append((ci.dish, ci.quantity))
 
     # Check budget when increasing quantity if budget cap applies
     effective_limit = max_total if max_total is not None else (profile.default_budget if (enforce_budget and profile) else None)
     if quantity > target.quantity and effective_limit is not None and effective_limit > 0 and cart.restaurant is not None:
-        proj_items = [
-            {"unit_price": ci.dish.price, "quantity": (int(quantity) if ci.dish_id == target.dish_id else ci.quantity), "prep_minutes": ci.dish.prep_minutes}
-            for ci in cart.items
-        ]
+        proj_items = [{"unit_price": d.price, "quantity": q, "prep_minutes": d.prep_minutes} for d, q in result_pairs]
         addr = default_addr
         if addr is None:
             lat, lng = CITY_CENTERS.get(cart.restaurant.city, (12.9716, 77.5946))
@@ -572,102 +677,60 @@ async def update_cart_item(
         except GuardrailViolation as gv:
             raise CommerceError(gv.code, gv.message, 400, details=gv.details)
 
+    rest_obj = cart.restaurant if result_pairs else None
     if quantity == 0:
         await db.delete(target)
     else:
         target.quantity = int(quantity)
-    cart.updated_at = _utcnow()
-    await db.commit()
-
-    # Reset restaurant_id if cart is now empty
-    remaining = await db.execute(select(func.count(CartItem.id)).where(CartItem.cart_id == cart.id))
-    if remaining.scalar_one() == 0:
+    if not result_pairs:
         cart.restaurant_id = None
-        await db.commit()
+    cart.updated_at = _utcnow()
+    cart_id = cart.id
+    await db.commit()
+    return _serialize_cart_data(cart_id, rest_obj, result_pairs, user_id, profile, default_addr)
 
-    return await view_cart(db, user_id)
 
-
-async def clear_cart(db: AsyncSession, user_id: str) -> dict[str, Any]:
-    cart = await get_or_create_cart(db, user_id)
+async def clear_cart(
+    db: AsyncSession,
+    user_id: str,
+    preloaded_user: Optional[User] = None,
+) -> dict[str, Any]:
+    _, profile, default_addr = await get_user_with_context(db, user_id, preloaded_user=preloaded_user)
+    cart = await get_or_create_cart(db, user_id, lock=False, create_if_missing=False)
+    if cart is None:
+        return _serialize_cart_data("", None, [], user_id, profile, default_addr)
     await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
     cart.restaurant_id = None
     cart.updated_at = _utcnow()
+    cart_id = cart.id
     await db.commit()
-    return await view_cart(db, user_id)
+    return _serialize_cart_data(cart_id, None, [], user_id, profile, default_addr)
 
 
 # =========================================================================
 # 4. view_cart
 # =========================================================================
-async def view_cart(db: AsyncSession, user_id: str) -> dict[str, Any]:
-    settings = get_settings()
-    _, profile, default_addr = await get_user_with_context(db, user_id)
-    cart = await get_or_create_cart(db, user_id)
-
-    if not cart.items:
-        return {
-            "cart_id": cart.id,
-            "restaurant": None,
-            "items": [],
-            "item_count": 0,
-            "subtotal": 0,
-            "delivery_fee": 0,
-            "tax": 0,
-            "total_amount": 0,
-            "eta": None,
-            "requires_high_value_confirm": False,
-            "high_value_threshold": settings.HIGH_VALUE_THRESHOLD_INR,
-            "within_user_budget": True,
-            "user_budget": profile.default_budget if profile else None,
-        }
-
-    items_out: list[dict[str, Any]] = []
-    for ci in cart.items:
-        d = ci.dish
-        items_out.append({
-            "dish_id": d.id,
-            "name": d.name,
-            "veg_type": d.veg_type,
-            "jain_friendly": d.jain_friendly,
-            "spice_level": d.spice_level,
-            "allergens": list(d.allergens or []),
-            "prep_minutes": d.prep_minutes,
-            "quantity": ci.quantity,
-            "unit_price": d.price,
-            "line_total": d.price * ci.quantity,
-            "safe_for_user": is_diet_compatible(d, profile.diet if profile else "nonveg") and not find_allergen_conflicts(d, profile.allergens if profile else []),
-        })
-
+async def view_cart(
+    db: AsyncSession,
+    user_id: str,
+    preloaded_user: Optional[User] = None,
+) -> dict[str, Any]:
+    _, profile, default_addr = await get_user_with_context(db, user_id, preloaded_user=preloaded_user)
+    cart = await get_or_create_cart(db, user_id, lock=False, create_if_missing=False)
+    if cart is None or not cart.items:
+        return _serialize_cart_data(cart.id if cart else "", None, [], user_id, profile, default_addr)
     restaurant = cart.restaurant
     if restaurant is None:
         r_res = await db.execute(select(Restaurant).where(Restaurant.id == cart.items[0].dish.restaurant_id))
         restaurant = r_res.scalar_one()
-
-    addr = default_addr
-    if addr is None:
-        lat, lng = CITY_CENTERS.get(restaurant.city, (12.9716, 77.5946))
-        addr = Address(id="virtual", user_id=user_id, label="Default", line1=restaurant.city, city=restaurant.city, lat=lat, lng=lng, is_default=True)
-
-    bill = _compute_bill(items_out, restaurant, addr)
-    total = int(bill["total_amount"])
-    budget = profile.default_budget if profile else None
-
-    return {
-        "cart_id": cart.id,
-        "restaurant": _serialize_restaurant(restaurant, addr),
-        "items": items_out,
-        "item_count": sum(i["quantity"] for i in items_out),
-        "subtotal": bill["subtotal"],
-        "delivery_fee": bill["delivery_fee"],
-        "tax": bill["tax"],
-        "total_amount": total,
-        "eta": bill["eta"],
-        "requires_high_value_confirm": total > settings.HIGH_VALUE_THRESHOLD_INR,
-        "high_value_threshold": settings.HIGH_VALUE_THRESHOLD_INR,
-        "within_user_budget": True if not budget else total <= budget,
-        "user_budget": budget,
-    }
+    return _serialize_cart_data(
+        cart.id,
+        restaurant,
+        [(ci.dish, ci.quantity) for ci in cart.items],
+        user_id,
+        profile,
+        default_addr,
+    )
 
 
 # =========================================================================
@@ -680,18 +743,18 @@ async def preview_order(
     enforce_budget: bool = True,
     allow_over_budget: bool = False,
     max_total: Optional[int] = None,
+    preloaded_user: Optional[User] = None,
 ) -> dict[str, Any]:
     settings = get_settings()
-    user, profile, default_addr = await get_user_with_context(db, user_id)
-    cart = await get_or_create_cart(db, user_id)
-    if not cart.items:
+    user, profile, default_addr = await get_user_with_context(db, user_id, preloaded_user=preloaded_user)
+    cart = await get_or_create_cart(db, user_id, lock=False, create_if_missing=False)
+    if cart is None or not cart.items:
         raise CommerceError("EMPTY_CART", "Your cart is empty. Add items before previewing an order.", 400)
 
-    # Resolve & verify ownership of delivery address
+    # Resolve & verify ownership of delivery address (reuse eagerly-loaded user.addresses!)
     addr: Optional[Address] = None
     if address_id:
-        a_res = await db.execute(select(Address).where(Address.id == address_id, Address.user_id == user.id))
-        addr = a_res.scalar_one_or_none()
+        addr = next((a for a in (user.addresses or []) if a.id == address_id), None)
         if addr is None:
             raise CommerceError("ADDRESS_NOT_FOUND", "Specified delivery address does not belong to you.", 404)
     else:
@@ -828,6 +891,7 @@ async def place_order(
     user_id: str,
     confirmation_id: str,
     high_value_confirmed: bool = False,
+    preloaded_user: Optional[User] = None,
 ) -> dict[str, Any]:
     if not confirmation_id or not confirmation_id.startswith("conf_"):
         raise CommerceError(
@@ -837,7 +901,7 @@ async def place_order(
         )
 
     settings = get_settings()
-    _, profile, _ = await get_user_with_context(db, user_id)
+    user, profile, _ = await get_user_with_context(db, user_id, preloaded_user=preloaded_user)
 
     # Row-level lock on confirmation prevents race-condition replay attacks
     c_res = await db.execute(
@@ -878,9 +942,9 @@ async def place_order(
             400,
         )
 
-    # Re-fetch current cart & verify integrity against snapshot fingerprint
-    cart = await get_or_create_cart(db, user_id)
-    if not cart.items:
+    # Re-fetch current cart (skip wasted INSERT) & verify integrity against snapshot fingerprint
+    cart = await get_or_create_cart(db, user_id, lock=False, create_if_missing=False)
+    if cart is None or not cart.items:
         raise CommerceError("EMPTY_CART", "Cart is empty. Cannot place order.", 400)
 
     current_items = [
@@ -895,11 +959,17 @@ async def place_order(
             409,
         )
 
-    # Revalidate restaurant open status, dish diet, and allergen rules at order time
-    r_res = await db.execute(select(Restaurant).where(Restaurant.id == conf.restaurant_id))
-    restaurant = r_res.scalar_one()
-    a_res = await db.execute(select(Address).where(Address.id == conf.address_id, Address.user_id == user_id))
-    addr = a_res.scalar_one_or_none()
+    # Reuse already-loaded restaurant & address whenever available (avoids 2 extra DB round trips!)
+    if cart.restaurant is not None and cart.restaurant.id == conf.restaurant_id:
+        restaurant = cart.restaurant
+    else:
+        r_res = await db.execute(select(Restaurant).where(Restaurant.id == conf.restaurant_id))
+        restaurant = r_res.scalar_one()
+
+    addr = next((a for a in (user.addresses or []) if a.id == conf.address_id), None)
+    if addr is None:
+        a_res = await db.execute(select(Address).where(Address.id == conf.address_id, Address.user_id == user_id))
+        addr = a_res.scalar_one_or_none()
     if addr is None:
         raise CommerceError("ADDRESS_NOT_FOUND", "Delivery address no longer exists.", 400)
 
@@ -914,6 +984,15 @@ async def place_order(
     order_id = generate_order_id()
     conf.consumed_at = now
     conf.order_id = order_id
+    addr_snap = {
+        "id": addr.id,
+        "label": addr.label,
+        "line1": addr.line1,
+        "city": addr.city,
+        "lat": addr.lat,
+        "lng": addr.lng,
+    }
+    hv_flag = bool(high_value_confirmed and conf.requires_high_value_confirm)
 
     order = Order(
         id=order_id,
@@ -927,21 +1006,18 @@ async def place_order(
         tax=conf.tax,
         total_amount=conf.total_amount,
         eta_minutes=conf.eta_minutes,
-        delivery_address_snapshot={
-            "id": addr.id,
-            "label": addr.label,
-            "line1": addr.line1,
-            "city": addr.city,
-            "lat": addr.lat,
-            "lng": addr.lng,
-        },
-        high_value_confirmed=bool(high_value_confirmed and conf.requires_high_value_confirm),
+        delivery_address_snapshot=addr_snap,
+        high_value_confirmed=hv_flag,
+        created_at=now,
+        updated_at=now,
     )
     db.add(order)
     await db.flush()
 
+    order_items_serialized = []
+    new_rows: list[Any] = []
     for snap in conf.cart_snapshot:
-        db.add(
+        new_rows.append(
             OrderItem(
                 order_id=order.id,
                 dish_id=snap["dish_id"],
@@ -954,29 +1030,68 @@ async def place_order(
                 line_total=int(snap["line_total"]),
             )
         )
+        order_items_serialized.append({
+            "dish_id": snap["dish_id"],
+            "name": snap["name"],
+            "veg_type": snap["veg_type"],
+            "jain_friendly": bool(snap["jain_friendly"]),
+            "allergens": list(snap.get("allergens", [])),
+            "quantity": int(snap["quantity"]),
+            "unit_price": int(snap["unit_price"]),
+            "line_total": int(snap["line_total"]),
+        })
 
-    db.add(
+    new_rows.append(
         OrderStatusHistory(
             order_id=order.id,
             from_status=None,
             to_status="PLACED",
             note="Order placed after explicit user confirmation",
             actor="user",
+            created_at=now,
         )
     )
-
+    db.add_all(new_rows)
     await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
     cart.restaurant_id = None
     cart.updated_at = now
 
-    await db.commit()
+    # Snapshot all response fields in memory before commit (avoids redundant _load_order round trips!)
+    serialized = {
+        "id": order_id,
+        "user_id": user_id,
+        "restaurant_id": restaurant.id,
+        "restaurant_name": restaurant.name,
+        "restaurant_city": restaurant.city,
+        "confirmation_id": conf.id,
+        "status": "PLACED",
+        "subtotal": conf.subtotal,
+        "delivery_fee": conf.delivery_fee,
+        "tax": conf.tax,
+        "total_amount": conf.total_amount,
+        "eta_minutes": conf.eta_minutes,
+        "delivery_address": addr_snap,
+        "high_value_confirmed": hv_flag,
+        "can_cancel": True,
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+        "cancelled_at": None,
+        "items": order_items_serialized,
+        "status_history": [
+            {
+                "from_status": None,
+                "to_status": "PLACED",
+                "note": "Order placed after explicit user confirmation",
+                "actor": "user",
+                "created_at": now.isoformat(),
+            }
+        ],
+    }
 
-    # Load full order for serialization + SSE broadcast
-    full_order = await _load_order(db, order.id, user_id)
-    serialized = _serialize_order(full_order)
+    await db.commit()
     await order_event_hub.publish(
         user_id,
-        {"type": "order_status", "order_id": order.id, "status": "PLACED", "order": serialized},
+        {"type": "order_status", "order_id": order_id, "status": "PLACED", "order": serialized},
     )
     return serialized
 

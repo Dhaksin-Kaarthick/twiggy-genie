@@ -116,6 +116,9 @@ export default function App() {
   const [cart, setCart] = useState<CartState | null>(null);
   const [preview, setPreview] = useState<OrderPreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const addingDishIdsRef = useRef<Set<string>>(new Set());
+  const placingOrderRef = useRef(false);
+  const previewingOrderRef = useRef(false);
 
   // Orders & SSE
   const [orders, setOrders] = useState<Order[]>([]);
@@ -318,45 +321,129 @@ export default function App() {
   };
 
   const handleAddToCart = async (dishId: string, qty = 1) => {
-    setBusy(true);
+    // Prevent duplicate rapid clicks for the same dish while keeping other actions snappy
+    if (addingDishIdsRef.current.has(dishId)) return;
+    addingDishIdsRef.current.add(dishId);
+
+    const prevCart = cart;
+    // Safe optimistic badge/quantity bump only if item is already in the active cart
+    if (cart && cart.items.some((i) => i.dish_id === dishId)) {
+      const nextItems = cart.items.map((i) =>
+        i.dish_id === dishId
+          ? { ...i, quantity: i.quantity + qty, line_total: (i.quantity + qty) * i.unit_price }
+          : i
+      );
+      const nextSubtotal = nextItems.reduce((sum, i) => sum + i.line_total, 0);
+      const nextTax = Math.round(nextSubtotal * 0.05);
+      const nextTotal = nextSubtotal + cart.delivery_fee + nextTax;
+      setCart({
+        ...cart,
+        items: nextItems,
+        item_count: nextItems.reduce((sum, i) => sum + i.quantity, 0),
+        subtotal: nextSubtotal,
+        tax: nextTax,
+        total_amount: nextTotal,
+        within_user_budget: !cart.user_budget || nextTotal <= cart.user_budget,
+      });
+    }
+
     try {
       const updated = await api.addToCart(dishId, qty);
       setCart(updated);
       setPreview(null);
       showToast('ok', `Added ${dishId} to your basket`);
     } catch (err) {
+      // Roll back optimistic state cleanly on guardrail or network failure
+      setCart(prevCart);
       showToast('err', err instanceof Error ? err.message : 'Blocked by guardrail');
     } finally {
-      setBusy(false);
+      addingDishIdsRef.current.delete(dishId);
     }
   };
 
   const handleUpdateQty = async (dishId: string, qty: number) => {
-    setBusy(true);
+    const prevCart = cart;
+    if (cart) {
+      const nextItems =
+        qty <= 0
+          ? cart.items.filter((i) => i.dish_id !== dishId)
+          : cart.items.map((i) =>
+              i.dish_id === dishId
+                ? { ...i, quantity: qty, line_total: qty * i.unit_price }
+                : i
+            );
+      if (nextItems.length === 0) {
+        setCart({
+          ...cart,
+          restaurant: null,
+          items: [],
+          item_count: 0,
+          subtotal: 0,
+          delivery_fee: 0,
+          tax: 0,
+          total_amount: 0,
+          eta: null,
+          requires_high_value_confirm: false,
+          within_user_budget: true,
+        });
+      } else {
+        const nextSubtotal = nextItems.reduce((sum, i) => sum + i.line_total, 0);
+        const nextTax = Math.round(nextSubtotal * 0.05);
+        const nextTotal = nextSubtotal + cart.delivery_fee + nextTax;
+        setCart({
+          ...cart,
+          items: nextItems,
+          item_count: nextItems.reduce((sum, i) => sum + i.quantity, 0),
+          subtotal: nextSubtotal,
+          tax: nextTax,
+          total_amount: nextTotal,
+          requires_high_value_confirm: nextTotal > cart.high_value_threshold,
+          within_user_budget: !cart.user_budget || nextTotal <= cart.user_budget,
+        });
+      }
+      setPreview(null);
+    }
+
     try {
       const updated = await api.updateCartItem(dishId, qty);
       setCart(updated);
-      setPreview(null);
     } catch (err) {
+      setCart(prevCart);
       showToast('err', err instanceof Error ? err.message : 'Failed to update cart');
-    } finally {
-      setBusy(false);
     }
   };
 
   const handleClearCart = async () => {
-    setBusy(true);
+    const prevCart = cart;
+    if (cart) {
+      setCart({
+        ...cart,
+        restaurant: null,
+        items: [],
+        item_count: 0,
+        subtotal: 0,
+        delivery_fee: 0,
+        tax: 0,
+        total_amount: 0,
+        eta: null,
+        requires_high_value_confirm: false,
+        within_user_budget: true,
+      });
+    }
+    setPreview(null);
     try {
       const updated = await api.clearCart();
       setCart(updated);
-      setPreview(null);
       showToast('ok', 'Basket cleared');
-    } finally {
-      setBusy(false);
+    } catch (err) {
+      setCart(prevCart);
+      showToast('err', err instanceof Error ? err.message : 'Failed to clear basket');
     }
   };
 
   const handlePreviewOrder = async () => {
+    if (previewingOrderRef.current) return;
+    previewingOrderRef.current = true;
     setBusy(true);
     try {
       const p = await api.previewOrder();
@@ -365,11 +452,14 @@ export default function App() {
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Preview failed');
     } finally {
+      previewingOrderRef.current = false;
       setBusy(false);
     }
   };
 
   const handlePlaceOrder = async (confId: string, hvConfirmed: boolean) => {
+    if (placingOrderRef.current) return;
+    placingOrderRef.current = true;
     setBusy(true);
     try {
       const order = await api.placeOrder(confId, hvConfirmed);
@@ -380,13 +470,31 @@ export default function App() {
       setPreview(null);
       setPendingConfId(null);
       setAwaitingHV(false);
-      api.cart().then(setCart).catch(() => {});
+      // Clear local cart state immediately (place_order atomically empties the cart — saves 1 HTTP call!)
+      setCart((prev) =>
+        prev
+          ? {
+              ...prev,
+              restaurant: null,
+              items: [],
+              item_count: 0,
+              subtotal: 0,
+              delivery_fee: 0,
+              tax: 0,
+              total_amount: 0,
+              eta: null,
+              requires_high_value_confirm: false,
+              within_user_budget: true,
+            }
+          : prev
+      );
       showToast('ok', `Order ${order.id} placed!`);
       setView('orders');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Order rejected');
     } finally {
+      placingOrderRef.current = false;
       setBusy(false);
     }
   };

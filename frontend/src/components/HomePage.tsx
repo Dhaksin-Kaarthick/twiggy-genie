@@ -17,11 +17,13 @@ import {
   FAQ_ITEMS,
   FOOD_CATEGORIES,
   formatPriceBand,
+  getDishFallbackImage,
   getDishImage,
   getRestaurantImage,
 } from '../lib/media';
 import { Dish, EvalSummary, Restaurant, User } from '../types';
 import { DietDot, LeafAccent, SprigDivider } from './Botanicals';
+import DishImage from './DishImage';
 
 export interface PopularDishItem {
   dish: Dish;
@@ -260,7 +262,7 @@ export default function HomePage({
               className="group snap-start shrink-0 w-[280px] sm:w-[305px] bg-white border border-[#E9EDE5] rounded-3xl overflow-hidden text-left shadow-card hover:shadow-lift transition duration-300 flex flex-col"
             >
               <div className="relative aspect-[4/3] bg-[#F7F9F4] overflow-hidden">
-                <img
+                <DishImage
                   src={getRestaurantImage(r)}
                   alt={r.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
@@ -338,8 +340,9 @@ export default function HomePage({
                 onClick={() => onOpenRestaurant(restaurant)}
                 className="relative rounded-2xl overflow-hidden bg-[#F7F9F4] aspect-square mb-3.5 text-left"
               >
-                <img
+                <DishImage
                   src={getDishImage(dish)}
+                  fallbackSrc={getDishFallbackImage(dish)}
                   alt={dish.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 />

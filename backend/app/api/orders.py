@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import AsyncSessionLocal, get_db
 from app.models import User
 from app.schemas import CancelOrderRequest, PlaceOrderRequest, PreviewOrderRequest
-from app.security import decode_access_token, get_current_user
+from app.security import decode_access_token, get_current_user, get_current_user_with_context
 from app.services import commerce
 from app.services.commerce import CommerceError
 from app.services.events import order_event_hub
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api", tags=["orders"])
 @router.post("/orders/preview")
 async def preview_order_endpoint(
     payload: PreviewOrderRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_with_context),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     try:
@@ -34,6 +34,7 @@ async def preview_order_endpoint(
             enforce_budget=payload.enforce_budget,
             allow_over_budget=payload.allow_over_budget,
             max_total=payload.max_total,
+            preloaded_user=current_user,
         )
     except CommerceError as exc:
         detail = {"code": exc.code, "message": exc.message}
@@ -45,7 +46,7 @@ async def preview_order_endpoint(
 @router.post("/orders", status_code=201)
 async def place_order_endpoint(
     payload: PlaceOrderRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_with_context),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     try:
@@ -54,6 +55,7 @@ async def place_order_endpoint(
             user_id=current_user.id,
             confirmation_id=payload.confirmation_id,
             high_value_confirmed=payload.high_value_confirmed,
+            preloaded_user=current_user,
         )
     except CommerceError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message})

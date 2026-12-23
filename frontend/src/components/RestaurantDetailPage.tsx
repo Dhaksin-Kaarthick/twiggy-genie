@@ -9,9 +9,10 @@ import {
   ShieldCheck,
   Star,
 } from 'lucide-react';
-import { formatPriceBand, getDishImage, getRestaurantImage } from '../lib/media';
+import { formatPriceBand, getDishFallbackImage, getDishImage, getRestaurantImage } from '../lib/media';
 import { Dish, Restaurant } from '../types';
 import { DietDot, LeafAccent } from './Botanicals';
+import DishImage from './DishImage';
 
 interface Props {
   restaurant: Restaurant;
@@ -120,9 +121,10 @@ export default function RestaurantDetailPage({
 
           <div className="lg:col-span-5 h-64 lg:h-full min-h-[260px] p-4 lg:p-6">
             <div className="w-full h-full rounded-3xl overflow-hidden shadow-card border-2 border-white/70 bg-white">
-              <img
+              <DishImage
                 src={getRestaurantImage(restaurant)}
                 alt={restaurant.name}
+                eager
                 className="w-full h-full object-cover"
               />
             </div>
@@ -188,8 +190,9 @@ export default function RestaurantDetailPage({
               className="bg-white border border-[#E9EDE5] rounded-3xl p-4 shadow-card hover:shadow-lift transition flex flex-col"
             >
               <div className="relative rounded-2xl overflow-hidden bg-[#F7F9F4] aspect-[4/3] mb-3.5">
-                <img
+                <DishImage
                   src={getDishImage(d)}
+                  fallbackSrc={getDishFallbackImage(d)}
                   alt={d.name}
                   className="w-full h-full object-cover"
                 />

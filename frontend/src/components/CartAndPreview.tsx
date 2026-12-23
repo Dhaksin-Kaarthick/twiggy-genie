@@ -9,9 +9,10 @@ import {
   ShoppingBag,
   Trash2,
 } from 'lucide-react';
-import { getDishImage } from '../lib/media';
+import { getDishFallbackImage, getDishImage } from '../lib/media';
 import { CartState, OrderPreview } from '../types';
 import { DietDot, LeafAccent } from './Botanicals';
+import DishImage from './DishImage';
 
 interface Props {
   cart: CartState | null;
@@ -131,8 +132,9 @@ export default function CartAndPreview({
                     key={item.dish_id}
                     className="flex items-center gap-3.5 p-3 rounded-2xl bg-[#F7F9F4] border border-[#E9EDE5]"
                   >
-                    <img
+                    <DishImage
                       src={getDishImage({ name: item.name, veg_type: item.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                      fallbackSrc={getDishFallbackImage({ name: item.name, veg_type: item.veg_type as 'veg' | 'egg' | 'nonveg' })}
                       alt={item.name}
                       className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover bg-white border border-[#E9EDE5] shrink-0"
                     />

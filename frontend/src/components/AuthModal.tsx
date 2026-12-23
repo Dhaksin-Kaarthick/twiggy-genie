@@ -13,8 +13,8 @@ const ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shell
 
 export default function AuthModal({ onAuthenticated }: Props) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('demo@twiggygenie.local');
-  const [password, setPassword] = useState('demo1234');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [diet, setDiet] = useState('veg');
   const [city, setCity] = useState('Bengaluru');
@@ -255,18 +255,21 @@ export default function AuthModal({ onAuthenticated }: Props) {
             </button>
           </form>
 
-          <div className="mt-6 p-4 rounded-2xl bg-[#E9F2E3]/70 border border-[#DCEFD0] text-xs text-[#355C36] space-y-1.5">
+          <div className="mt-6 p-4 rounded-2xl bg-[#E9F2E3]/70 border border-[#DCEFD0] text-xs text-[#355C36] space-y-2">
             <div className="flex items-center gap-2 font-medium">
               <ShieldCheck className="w-4 h-4 text-[#75B64A] shrink-0" />
-              <span>Demo account pre-filled</span>
+              <span>New to Twiggy Genie?</span>
             </div>
-            <div className="text-[#30362F]/80 pl-6">
-              <code className="px-1.5 py-0.5 rounded bg-white border border-[#DCEFD0] text-[11px]">demo@twiggygenie.local</code>
-              {' / '}
-              <code className="px-1.5 py-0.5 rounded bg-white border border-[#DCEFD0] text-[11px]">demo1234</code>
-            </div>
-            <p className="text-[11px] text-[#355C36]/80 pl-6">
-              Dietary, allergen, budget, confirmation &amp; ₹2,000 safeguards are enforced deterministically on the backend.
+            <p className="text-[11px] text-[#355C36]/85 pl-6 leading-relaxed">
+              No hardcoded credentials are shipped in production.{' '}
+              <button
+                type="button"
+                onClick={() => setMode('register')}
+                className="font-semibold underline hover:text-[#264227]"
+              >
+                Create your account
+              </button>{' '}
+              in seconds to save your diet, allergens, and budget — enforced deterministically on every order.
             </p>
           </div>
         </div>

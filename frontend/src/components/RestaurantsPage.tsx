@@ -3,6 +3,7 @@ import { ArrowRight, Clock, Search, ShieldAlert, Star } from 'lucide-react';
 import { formatPriceBand, getRestaurantImage } from '../lib/media';
 import { Restaurant } from '../types';
 import { LeafAccent } from './Botanicals';
+import DishImage from './DishImage';
 
 interface Props {
   cities: string[];
@@ -216,7 +217,7 @@ export default function RestaurantsPage({
               className="group bg-white border border-[#E9EDE5] rounded-3xl overflow-hidden text-left shadow-card hover:shadow-lift hover:-translate-y-0.5 transition duration-300 flex flex-col"
             >
               <div className="relative aspect-[16/10] overflow-hidden bg-[#F7F9F4]">
-                <img
+                <DishImage
                   src={getRestaurantImage(r)}
                   alt={r.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"

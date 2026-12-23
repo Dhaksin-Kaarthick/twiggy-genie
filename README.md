@@ -1,6 +1,17 @@
 # Twiggy Genie
 
-**Twiggy Genie** is an authenticated, MCP-powered AI food-ordering platform built on PostgreSQL 16, FastAPI, the official Model Context Protocol (MCP) Python SDK, and React 18. It lets users discover restaurants, check allergen/dietary safety, build carts, preview orders, and place or track live orders either through the **Genie AI web assistant** or via any **external MCP client** (MCP Inspector, Claude Desktop, Cursor).
+**Twiggy Genie** is an authenticated, MCP-powered AI food-ordering platform built on FastAPI, PostgreSQL (Supabase in production / PostgreSQL 16 locally), the official Model Context Protocol (MCP) Python SDK, Gemini AI, and React 18 + Vite. It lets users discover restaurants, verify allergen/dietary safety, build carts, preview orders, and place or track live orders either through the **Genie AI web assistant** or via any **external MCP client** (MCP Inspector, Claude Desktop, Cursor).
+
+### Live Production Deployment
+
+| Service | Host | Live URL |
+| --- | --- | --- |
+| **Frontend (React 18 + Vite)** | Vercel | https://twiggy-genie-gamma-ten.vercel.app |
+| **Commerce Backend API (FastAPI)** | Render | https://twiggy-genie-api-1rp8.onrender.com |
+| **Remote MCP Server (Streamable HTTP)** | Render | https://twiggy-genie-5nsi.onrender.com/mcp |
+| **Database (PostgreSQL)** | Supabase (Mumbai, `ap-south-1`) | Managed PostgreSQL (`120` restaurants, `3,000` dishes, `9` closed) |
+
+> **Cold-start note:** Both Render services run on spin-down tiers; the first request after idle may take ~15–35 seconds while the container wakes. Subsequent warm requests complete in ~100–350 ms.
 
 ### Problem Solved & Why MCP Matters
 
@@ -48,8 +59,9 @@ For internal system diagrams, ER schema, confirmation state machine, and enginee
 - **Evaluation Framework (`backend/eval/run_eval.py`)**
   - Runs all 40 competition intents end-to-end against isolated eval users over live Streamable HTTP `/mcp` for **both** `local` and `gemini` providers.
   - Writes separate reports: `reports/eval_local.json`, `reports/eval_gemini.json`, `reports/eval_comparison.json`, and `reports/eval_results.json`.
-- **Frontend & Real-Time UI (`frontend/`, port `5173`)**
-  - Redesigned React 18 + Vite 6 + TypeScript + Tailwind CSS storefront with a light Scandinavian organic-food aesthetic (`#F7F9F4` ivory, `#DCEFD0`/`#E9F2E3` sage, `#355C36` forest green, `DM Sans` / `Manrope` typography) and bespoke local food photography.
+- **Frontend & Real-Time UI (`frontend/`, local port `5173`, deployed on Vercel)**
+  - Redesigned React 18 + Vite 6 + TypeScript + Tailwind CSS storefront with a light Scandinavian organic-food aesthetic (`#F7F9F4` ivory, `#DCEFD0`/`#E9F2E3` sage, `#355C36` forest green, `DM Sans` / `Manrope` typography) and **25 local high-resolution food photographs** (including 12 distinct dish-specific photos under `frontend/public/images/dishes/` mapped across all 46 dataset base dish names via `frontend/src/lib/media.ts`, with lazy loading and multi-step error fallback in `DishImage.tsx`).
+  - Optimistic cart UI updates with automatic rollback, per-dish double-click deduplication, and double-submit protection on order preview and placement. Basic cart/order UI calls talk **directly to the FastAPI REST API** (never routed through Gemini or MCP).
   - Full views: Auth Sign-In/Register, Editorial Homepage (Hero, 8 Food Categories, Featured Restaurants carousel, Popular Dishes, AI Personalisation, About Story, Food Stories, FAQ), Restaurants Listing (search/cuisine/diet/sort), Restaurant Detail & Menu, Genie AI Assistant (live SSE streaming + MCP Tool Execution Trace), Cart & Confirmation Security Gate, Live Order Tracking (SSE), Evaluation Dashboard, and Safety Profile Editor.
   - Responsive across desktop (`1440×920`), tablet (`1024×768`, `768×1024`), and mobile (`390×844`) with mobile menu drawer and sticky cart bar.
 
@@ -131,41 +143,46 @@ All screenshots below are real captures from the redesigned Twiggy Genie web app
 - **Docker** with Compose plugin (to run PostgreSQL 16) — or a local PostgreSQL 16 server
 - **Competition Dataset** *(separately provisioned — gitignored; see [Dataset Requirements](#dataset-requirements))* placed in `./dataset/` or referenced via `DATASET_PATH`
 
-### Environment Variables (`.env.example`)
+### Environment Variables (`.env.example` & `frontend/.env.example`)
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `DATABASE_URL` | `postgresql+asyncpg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie` | Async SQLAlchemy connection string. |
-| `SYNC_DATABASE_URL` | `postgresql+psycopg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie` | Sync connection string for Alembic & `seed_database.py`. |
-| `DATASET_PATH` | `dataset` | Path to authoritative dataset directory (relative paths resolve from repo root; absolute paths supported). |
-| `REPORTS_DIR` | `reports` | Output directory for `ingestion_report.json` and evaluation reports (relative paths resolve from repo root; absolute paths supported). |
-| `JWT_SECRET_KEY` | *(dev secret)* | HS256 signing key — **change in production**. |
-| `JWT_EXPIRE_MINUTES` | `1440` | Token TTL in minutes. |
-| `CONFIRMATION_TTL_SECONDS` | `600` | Single-use `confirmation_id` expiry window (10 minutes). |
-| `HIGH_VALUE_THRESHOLD_INR` | `2000` | Order total above which double confirmation is required. |
-| `API_PORT` / `MCP_PORT` | `8000` / `8001` | Commerce API and MCP server ports. |
-| `MCP_SERVER_URL` | `http://127.0.0.1:8001/mcp` | Streamable HTTP `/mcp` endpoint used by `TracedMCPClient` and external MCP clients. |
-| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed frontend origins. |
-| `ENABLE_EMBEDDED_SIMULATOR` | `true` | Starts background order lifecycle simulator inside FastAPI lifespan. |
-| `SIMULATOR_INTERVAL_SECONDS` | `8` | Delay between simulated order state transitions. |
-| `LLM_PROVIDER` | `auto` | `auto \| gemini \| local` (`auto` picks `gemini` if `GEMINI_API_KEY` is set, else `local`). |
-| `GEMINI_API_KEY` | *(required for `gemini`)* | Google AI Studio / Gemini API key (never committed to Git). |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Verified active model (`gemini-2.0-flash` and `gemini-2.5-flash` return 404 for new API keys). |
-| `GEMINI_MAX_TOOL_ITERATIONS` | `8` | Hard loop cap preventing runaway function-calling cycles. |
-| `GEMINI_TIMEOUT_SECONDS` | `30` | Per-turn Gemini streaming API timeout. |
-| `GEMINI_MAX_HISTORY_MESSAGES` | `16` | Bounded multi-turn history window loaded per conversation. |
-| `GEMINI_ALLOW_FALLBACK_ON_ERROR` | `false` | When `false`, Gemini API errors surface explicitly instead of silently falling back to `local`. |
+Never commit real database passwords, JWT secrets, or API keys. Keep frontend public variables strictly separate from backend secrets:
+
+| Variable | Service(s) | Default / Example | Purpose |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Commerce API, MCP | `postgresql+asyncpg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie` | Async SQLAlchemy connection string (Supabase pooler/SSL in production). |
+| `SYNC_DATABASE_URL` | Alembic, `seed_database.py` | `postgresql+psycopg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie` | Sync connection string (`%` in passwords is escaped automatically in `alembic/env.py`). |
+| `DATASET_PATH` | `seed_database.py`, `run_eval.py` | `dataset` | Path to dataset directory (relative paths resolve from repo root; absolute paths supported). |
+| `REPORTS_DIR` | `seed_database.py`, `run_eval.py` | `reports` | Output directory for `ingestion_report.json` and evaluation reports. |
+| `JWT_SECRET_KEY` | Commerce API, MCP | *(generate 32+ random bytes)* | Shared HS256 signing key — **must match** between API and MCP server in production. |
+| `JWT_ALGORITHM` / `JWT_EXPIRE_MINUTES` | Commerce API, MCP | `HS256` / `1440` | JWT algorithm and TTL in minutes. |
+| `CONFIRMATION_TTL_SECONDS` | Commerce API, MCP | `600` | Single-use `confirmation_id` expiry window (10 minutes). |
+| `HIGH_VALUE_THRESHOLD_INR` | Commerce API, MCP | `2000` | Order total above which double confirmation is required. |
+| `API_PORT` / `MCP_PORT` | Local dev | `8000` / `8001` | Commerce API and MCP server ports (Render supplies `$PORT`). |
+| `MCP_SERVER_URL` | Commerce API | `http://127.0.0.1:8001/mcp` *(prod: `https://twiggy-genie-5nsi.onrender.com/mcp`)* | Streamable HTTP `/mcp` endpoint used by `TracedMCPClient`. |
+| `API_BASE_URL` | Eval / docs | `http://127.0.0.1:8000` *(prod: `https://twiggy-genie-api-1rp8.onrender.com`)* | Public URL of the Commerce API. |
+| `CORS_ORIGINS` | Commerce API | `http://localhost:5173,http://127.0.0.1:5173` *(prod: exact Vercel origin)* | Comma-separated allowed browser origins. |
+| `ENABLE_EMBEDDED_SIMULATOR` | Commerce API | `true` | Starts background order lifecycle simulator inside FastAPI lifespan. |
+| `SIMULATOR_INTERVAL_SECONDS` | Commerce API | `8` | Delay between simulated order state transitions. |
+| `LLM_PROVIDER` | Commerce API | `auto` | `auto \| gemini \| local` (`auto` picks `gemini` if `GEMINI_API_KEY` is set, else `local`). |
+| `GEMINI_API_KEY` | Commerce API only | *(server-side secret)* | Google AI Studio / Gemini API key — never exposed to frontend. |
+| `GEMINI_MODEL` | Commerce API only | `gemini-3.5-flash-lite` | Verified active model (`gemini-2.0-flash` and `gemini-2.5-flash` return 404 for new API keys). |
+| `GEMINI_MAX_TOOL_ITERATIONS` | Commerce API only | `8` | Hard loop cap preventing runaway function-calling cycles. |
+| `GEMINI_TIMEOUT_SECONDS` | Commerce API only | `30` | Per-turn Gemini streaming API timeout. |
+| `GEMINI_MAX_HISTORY_MESSAGES` | Commerce API only | `16` | Bounded multi-turn history window loaded per conversation. |
+| `GEMINI_ALLOW_FALLBACK_ON_ERROR` | Commerce API only | `false` | When `false`, Gemini API errors surface explicitly instead of silently falling back to `local`. |
+| `VITE_API_BASE_URL` | **Frontend (Vercel) only** | *(empty locally; prod: `https://twiggy-genie-api-1rp8.onrender.com`)* | Public Commerce API origin (no trailing slash). **Never put secrets in `VITE_*`.** |
 
 ---
 
 ## 5. Project Structure & Dataset Organisation
 
 ```text
-Project /
+twiggy-genie/
 ├── ARCHITECTURE.md                  # Deep technical design, Mermaid diagrams & trade-offs
-├── README.md                        # Primary setup, API, MCP & evaluation guide
-├── docker-compose.yml               # PostgreSQL 16 service (twiggy-genie-db)
-├── .env.example                     # Environment template
+├── PORTABILITY_AND_DEPLOYMENT_AUDIT.md  # Path portability & Vercel build audit
+├── README.md                        # Primary setup, API, MCP & deployment guide
+├── docker-compose.yml               # Local PostgreSQL 16 service (twiggy-genie-db)
+├── .env.example                     # Backend & MCP environment variable template
 ├── .gitignore                       # Excludes .env, venv, node_modules & raw dataset data
 ├── dataset/                         # Original competition dataset (read-only; gitignored)
 │   ├── README.md                    # Competition dataset notes
@@ -174,39 +191,56 @@ Project /
 │   └── intents.json                 # 40 sample evaluation intents
 ├── reports/                         # Generated reports (kept separate from dataset/)
 │   ├── ingestion_report.json        # Counts, parity check, closed IDs & injection audit
-│   └── eval_results.json            # Full 40-intent evaluation output
+│   ├── eval_local.json              # Local orchestrator 40-intent evaluation output
+│   ├── eval_gemini.json             # Gemini orchestrator 40-intent evaluation output
+│   ├── eval_comparison.json         # Side-by-side comparison metrics
+│   └── eval_results.json            # Latest active report served to Eval Dashboard
 ├── docs/
 │   ├── capture_screenshots.py       # Headless Chrome CDP screenshot automation
 │   └── screenshots/                 # Real captured PNGs embedded above
+├── audit/                           # Adversarial audit scripts, reports & test logs
 ├── backend/
+│   ├── runtime.txt                  # Python runtime pin for Render
 │   ├── requirements.txt             # Pinned Python dependencies
 │   ├── pytest.ini                   # pytest-asyncio session loop config
-│   ├── alembic.ini & alembic/       # Database migrations
+│   ├── alembic.ini & alembic/       # Database migrations (% URL escaping in env.py)
 │   ├── scripts/
-│   │   ├── seed_database.py         # Idempotent dataset ingestion + report generator
+│   │   ├── seed_database.py         # Idempotent dataset ingestion (--skip-demo-user supported)
 │   │   └── order_simulator.py       # Standalone CLI order simulator
 │   ├── eval/
 │   │   └── run_eval.py              # End-to-end 40-intent evaluation harness
-│   ├── tests/
-│   │   └── test_security_and_commerce.py  # 6 integration tests (auth, guardrails, replay, MCP)
+│   ├── tests/                       # 5 pytest modules (auth, guardrails, reliability, Gemini, safety)
+│   │   ├── test_agent_reliability.py
+│   │   ├── test_budget_and_compaction.py
+│   │   ├── test_final_safety_remediation.py
+│   │   ├── test_gemini_integration.py
+│   │   └── test_security_and_commerce.py
 │   └── app/
 │       ├── main.py                  # FastAPI app factory & lifespan simulator
-│       ├── config.py                # Pydantic settings loader
-│       ├── database.py              # Async SQLAlchemy engine & session dependency
+│       ├── config.py                # Pydantic settings loader & repo-root path resolver
+│       ├── database.py              # Async SQLAlchemy engine (pool_pre_ping, pool_recycle=300)
 │       ├── models.py                # 13 ORM models + check/unique constraints + GIN index
 │       ├── schemas.py               # Request/response Pydantic models
-│       ├── security.py              # JWT encode/decode, bcrypt, confirmation tokens, SHA-256 fingerprint
+│       ├── security.py              # JWT encode/decode, bcrypt, eager user-context dependency
 │       ├── guardrails.py            # Deterministic diet, Jain, allergen, open-status & injection sanitizer
 │       ├── api/                     # REST routers (auth, profile, catalog, cart, orders, agent, eval)
 │       ├── services/                # Shared commerce logic, ETA calculator, SSE hub, simulator
 │       ├── mcp_server/server.py     # Remote FastMCP server + BearerAuthMiddleware + 8 tools
-│       └── agent/                   # TracedMCPClient & Genie orchestrator
+│       └── agent/                   # TracedMCPClient, GeminiAgent, context_compactor & local Genie
 └── frontend/
+    ├── index.html                   # Vite HTML entry point
+    ├── vercel.json                  # SPA rewrite rule for Vercel client-side routes
+    ├── .env.example                 # Public frontend env var template (VITE_API_BASE_URL)
     ├── package.json / vite.config.ts
+    ├── public/images/               # 13 core editorial/category/dish photos
+    │   └── dishes/                  # 12 distinct dish-specific photos (dosa, idli, vada, biryanis, curries)
     └── src/
-        ├── App.tsx                  # Main shell, SSE subscription, tabs
-        ├── api.ts & types.ts        # Typed fetch wrapper & interfaces
-        └── components/              # AuthModal, ToolTracePanel, CartAndPreview, OrderTracker, EvalDashboard
+        ├── App.tsx                  # Main shell, optimistic cart state, SSE subscription, views
+        ├── api.ts & types.ts        # Typed fetch wrapper (VITE_API_BASE_URL) & interfaces
+        ├── lib/media.ts             # 46-dish normalized DISH_IMAGE_MAP + category/fallback helpers
+        └── components/              # AuthModal, Botanicals, CartAndPreview, DishImage, EvalDashboard,
+                                     # Footer, HomePage, OrderTracker, RestaurantDetailPage,
+                                     # RestaurantsPage, ToolTracePanel
 ```
 
 ### Dataset Requirements
@@ -301,11 +335,16 @@ cd ..\frontend
 npm install
 ```
 
-Running `scripts/seed_database.py` multiple times safely upserts by `id` (`R001`–`R120`, `D0001`–`D3000`), keeps total counts at `120` restaurants / `3,000` dishes, and regenerates `reports/ingestion_report.json`. It also creates the default demo account:
+Running `scripts/seed_database.py` multiple times safely upserts by `id` (`R001`–`R120`, `D0001`–`D3000`), keeps total counts at `120` restaurants / `3,000` dishes, and regenerates `reports/ingestion_report.json`.
 
-- **Email:** `demo@twiggygenie.local`
-- **Password:** `demo1234`
-- **Profile:** `veg`, avoids `peanut`, city `Bengaluru`, default budget `₹500`.
+### Authentication & `--skip-demo-user`
+
+- **Production (Supabase + Render):** Seeded with `--skip-demo-user` so no shared/default password account is exposed publicly:
+  ```bash
+  ./.venv/bin/python scripts/seed_database.py --skip-demo-user
+  ```
+  The Sign-In page therefore starts with empty email and password fields and guides new users directly to **Create Account** (`POST /api/auth/register`), which hashes passwords with salted `bcrypt` and immediately returns a signed Bearer JWT. Automated evaluators can continue to mint isolated users via `POST /api/eval/token`.
+- **Local development (optional demo account):** Running `seed_database.py` **without** `--skip-demo-user` idempotently seeds a local-only demo profile (`veg`, avoids `peanut`, city `Bengaluru`, default budget `₹500`) if you want a disposable test login on your local database. Never assume that demo account exists in production.
 
 ---
 
@@ -595,18 +634,32 @@ tests/test_security_and_commerce.py::test_mcp_all_eight_tools PASSED
 
 ---
 
-## 14. Deployment Architecture (Vercel Frontend + Hosted Backend & MCP)
+## 14. Deployment Architecture (Vercel + Render + Supabase)
 
-> **Important:** Deploying the React/Vite frontend to **Vercel only hosts the static frontend**. It does **not** automatically deploy the FastAPI Commerce API, the Streamable HTTP MCP server, or PostgreSQL.
+> **Important:** Deploying the React/Vite frontend to **Vercel only hosts the static frontend**. The FastAPI Commerce API and the Streamable HTTP MCP server are deployed as **two separate Python web services on Render**, connected to a managed **Supabase PostgreSQL** database (Mumbai / `ap-south-1`).
 
-### Intended Production Topology
+### Live Production Topology
 
-| Component | Hosting Target | Notes |
+| Component | Hosting Target | Live URL / Start Command |
 | --- | --- | --- |
-| **React / Vite Frontend (`frontend/`)** | **Vercel** | Root Directory: `frontend`, Build Command: `npm run build`, Output Directory: `dist`. |
-| **FastAPI Commerce API (`backend/app/main.py`)** | Separate Python host *(e.g., Render, Railway, Fly.io, AWS/GCP container)* | Runs `uvicorn app.main:app --host 0.0.0.0 --port $PORT`; handles REST, JWT auth, SSE order updates, and Genie AI agent. |
-| **Remote MCP Server (`backend/app/mcp_server/server.py`)** | Separate Python service *(or second container/port on the same host)* | Runs `uvicorn app.mcp_server.server:app --host 0.0.0.0 --port $PORT`; exposes Streamable HTTP `/mcp` with the exact **8 tools**. |
-| **PostgreSQL 16** | Managed PostgreSQL *(e.g., Neon, Supabase, RDS, Railway Postgres)* | Run `alembic upgrade head` and `scripts/seed_database.py` once during provisioning. |
+| **React / Vite Frontend (`frontend/`)** | **Vercel** | https://twiggy-genie-gamma-ten.vercel.app *(Root Directory: `frontend`, Output: `dist`)* |
+| **FastAPI Commerce API (`backend/app/main.py`)** | **Render** (Python Web Service) | https://twiggy-genie-api-1rp8.onrender.com <br>`uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| **Remote MCP Server (`backend/app/mcp_server/server.py`)** | **Render** (Separate Python Web Service) | https://twiggy-genie-5nsi.onrender.com/mcp <br>`uvicorn app.mcp_server.server:app --host 0.0.0.0 --port $PORT` |
+| **PostgreSQL Database** | **Supabase** (Mumbai, `ap-south-1`) | Populated once via `alembic upgrade head` + `python scripts/seed_database.py --skip-demo-user` |
+
+### Step-by-Step Deployment Checklist
+
+1. **Supabase PostgreSQL:** Create a project, copy the async (`postgresql+asyncpg://...`) and sync (`postgresql+psycopg://...`) connection strings, and run migrations + seed from `backend/`:
+   ```bash
+   DATABASE_URL="postgresql+asyncpg://..." SYNC_DATABASE_URL="postgresql+psycopg://..." \
+     ./.venv/bin/alembic upgrade head
+   DATABASE_URL="postgresql+asyncpg://..." SYNC_DATABASE_URL="postgresql+psycopg://..." \
+     ./.venv/bin/python scripts/seed_database.py --skip-demo-user
+   ```
+   *(Pass `%` characters in passwords safely — `backend/alembic/env.py` escapes `%` as `%%` for ConfigParser automatically.)*
+2. **Render — MCP Server Service:** Create a Web Service with Root Directory `backend`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.mcp_server.server:app --host 0.0.0.0 --port $PORT`, and set `DATABASE_URL`, `JWT_SECRET_KEY`, `CONFIRMATION_TTL_SECONDS`, and `HIGH_VALUE_THRESHOLD_INR`. Verify `GET https://<mcp-host>/health` reports `"tools"` with all **8 exact tool names**.
+3. **Render — FastAPI Commerce API Service:** Create a second Web Service with Root Directory `backend`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and set `DATABASE_URL`, the **same** `JWT_SECRET_KEY`, `MCP_SERVER_URL=https://<mcp-host>/mcp`, `CORS_ORIGINS=https://<vercel-host>`, `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, and `GEMINI_MODEL=gemini-3.5-flash-lite`.
+4. **Vercel — Frontend:** Import the repository with Root Directory `frontend`, Framework Preset `Vite`, Build Command `npm run build`, Output Directory `dist`. Set `VITE_API_BASE_URL=https://<api-host>` (no trailing slash). `frontend/vercel.json` handles SPA route rewrites (`/(.*)` → `/index.html`).
 
 ### Vercel Project Settings
 
@@ -622,7 +675,7 @@ Configure the Vercel project importing this repository with:
 
 - `frontend/src/api.ts` and the live SSE `EventSource` in `frontend/src/App.tsx` resolve every API path through `VITE_API_BASE_URL`:
   - **Local development:** Leave `VITE_API_BASE_URL` unset/empty so requests stay relative (`/api/...`) and proxy through `frontend/vite.config.ts` to `http://127.0.0.1:8000`.
-  - **Vercel production:** Set `VITE_API_BASE_URL=https://<YOUR_BACKEND_HOST>` (no trailing slash) in Vercel Project Settings → Environment Variables, and add your exact Vercel HTTPS origin to `CORS_ORIGINS` on the FastAPI backend.
+  - **Vercel production:** Set `VITE_API_BASE_URL=https://twiggy-genie-api-1rp8.onrender.com` (no trailing slash) in Vercel Project Settings → Environment Variables, and include `https://twiggy-genie-gamma-ten.vercel.app` in `CORS_ORIGINS` on the FastAPI backend.
 - **Public frontend variables only:** Only non-secret public URLs may ever use the `VITE_` prefix. **Never** place `GEMINI_API_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL`, or any credential in `VITE_*` variables or frontend source code.
 
 ### Backend & MCP Production Environment Variables
@@ -648,10 +701,19 @@ Configure the Vercel project importing this repository with:
 
 ## 15. Troubleshooting
 
+- **CORS errors in browser console:** Ensure the backend's `CORS_ORIGINS` includes the exact frontend origin (e.g., `https://twiggy-genie-gamma-ten.vercel.app`, with no trailing slash) and redeploy the FastAPI service after changing env vars.
+- **Render cold starts (slow first request / initial timeout):** Free-tier Render services sleep when idle. The first request to `https://twiggy-genie-api-1rp8.onrender.com/health` or `https://twiggy-genie-5nsi.onrender.com/health` can take 15–35 seconds (or time out if a client uses a short timeout). Retry once or increase client timeouts to `45s`.
+- **Supabase / PostgreSQL connection errors:**
+  - Verify SSL / pooler host settings in `DATABASE_URL` (`postgresql+asyncpg://...`) and `SYNC_DATABASE_URL` (`postgresql+psycopg://...`).
+  - If your password contains `%`, Alembic migrations work automatically because `backend/alembic/env.py` escapes `%` as `%%` for ConfigParser.
+  - For local development, run `docker compose up -d && docker exec twiggy-genie-db pg_isready -U twiggy -d twiggy_genie`.
+- **Login returns `401 Invalid email or password`:** The production Supabase database was seeded with `--skip-demo-user`, so no default demo password account exists there. Use **Create Account** to register a real user, or mint an isolated evaluator JWT via `POST /api/eval/token`.
+- **MCP returns `401 Unauthorized` or `Invalid signature`:** Confirm `JWT_SECRET_KEY` is **identical** on both the FastAPI Commerce API and the MCP Server, obtain a fresh Bearer token from `POST /api/eval/token` (or `/api/auth/login`), and pass `Authorization: Bearer <TOKEN>`.
+- **MCP connection failures from external clients:** Confirm your client uses **Streamable HTTP** transport pointing to `https://twiggy-genie-5nsi.onrender.com/mcp` (or `http://127.0.0.1:8001/mcp` locally) — not `/health` — and wait for cold start if the service was idle.
+- **Gemini `429` quota / rate-limit errors:** Google AI Studio free-tier quotas cap daily/per-minute requests. Switch temporarily to `LLM_PROVIDER=local` for deterministic testing, or use `--delay 2.5` when running `backend/eval/run_eval.py`. Errors surface explicitly unless `GEMINI_ALLOW_FALLBACK_ON_ERROR=true`.
+- **Vercel build errors:** Confirm **Root Directory** is `frontend`, **Framework Preset** is `Vite`, **Build Command** is `npm run build`, **Output Directory** is `dist`, and `VITE_API_BASE_URL` has no trailing slash. Check `frontend/vercel.json` is present so client-side routes rewrite to `/index.html`.
 - **Paths containing spaces:** If your clone directory contains spaces, always wrap paths in double quotes in both bash (`cd "my folder/twiggy-genie"`) and PowerShell (`cd "C:\my folder\twiggy-genie"`).
-- **PostgreSQL connection refused:** Run `docker compose up -d && docker exec twiggy-genie-db pg_isready -U twiggy -d twiggy_genie`.
 - **Pytest fails importing ROS `launch_testing`:** If your Linux environment injects ROS packages into Python, run `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/pytest -p asyncio -v`.
-- **MCP returns `401 Unauthorized`:** Obtain a fresh Bearer token from `POST /api/eval/token` and pass `Authorization: Bearer <TOKEN>`.
 - **Frontend shows stale data after backend edit:** Restart `uvicorn` (run without `--reload` by default) or add `--reload` during development.
 - **No cloud LLM key configured:** Leave `GEMINI_API_KEY`, `OPENAI_API_KEY`, and `ANTHROPIC_API_KEY` empty — `LLM_PROVIDER=auto` automatically runs the `local` deterministic MCP orchestrator.
 
