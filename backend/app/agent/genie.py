@@ -17,6 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from app.agent.gemini_agent import (
     GeminiProviderError,
+    detect_user_language,
     resolve_missing_city_clarification,
     run_gemini_turn,
 )
@@ -66,12 +67,27 @@ CITY_LIST = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
 
 def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], profile_city: str, profile_budget: Optional[int]) -> dict[str, Any]:
     lower = text.lower().strip()
+    language = detect_user_language(text)
 
-    # Detect explicit approval / cancellation
-    is_confirm = bool(re.match(r"^(yes|confirm|approve|go ahead|place (it|the order|order)|yes[,\s]+confirm|proceed|confirm order|double confirm)\b", lower))
+    # Detect explicit approval / cancellation (English + Hinglish)
+    is_confirm = bool(
+        re.match(
+            r"^(yes|confirm|approve|go ahead|place (it|the order|order)|yes[,\s]+confirm|proceed|confirm order|double confirm|"
+            r"haan[,\s]*(?:confirm|place|theek|order)?|order\s+confirm\s+kar(?:\s*do|o)?)\b",
+            lower,
+        )
+    )
+    # Casual "yes"/"haan" alone is flagged separately so we never blindly place an order without active preview
+    is_order_place_request = bool(
+        re.search(r"\b(order\s+place\s+kar(?:\s*do|o)?|place\s+(?:the|my)\s+order|checkout\s+kar(?:\s*do|o)?)\b", lower)
+    )
     is_cancel = bool(re.search(r"\b(cancel|abort|stop)\b.*\b(order|ord-)", lower))
-    is_track = bool(re.search(r"\b(track|status|where is)\b.*\b(order|ord-)", lower))
-    order_id_match = re.search(r"\b(ORD-[A-Z0-9]{6,12})\b", text.upper())
+    is_track = bool(re.search(r"\b(track|status|where is|kahan hai)\b.*\b(order|ord-|chk-)", lower))
+    is_clear_cart = bool(re.search(r"\b(clear\s+(?:the\s+)?cart|cart\s+clear\s+kar(?:\s*do|o)?|empty\s+cart|cart\s+khali)\b", lower))
+    is_increment_existing = bool(re.search(r"\b(ek\s+aur|one\s+more|add\s+one\s+more|aur\s+ek)\b", lower))
+    is_remove_item = bool(re.search(r"\b(remove|hata\s*do|hatao|nikal\s*do)\b", lower))
+    is_replace_intent = bool(re.search(r"\b(ki\s+jagah|ke\s+badle|instead\s+of|replace)\b", lower))
+    order_id_match = re.search(r"\b((?:ORD|CHK)-[A-Z0-9]{6,12})\b", text.upper())
     rest_id_match = re.search(r"\b(R\d{3})\b", text.upper())
     dish_id_match = re.search(r"\b(D\d{4})\b", text.upper())
 
@@ -80,27 +96,36 @@ def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], pr
     ambiguous_phrases = {
         "something nice", "surprise me", "anything", "food", "hungry",
         "make it two", "same as last time", "the usual", "order something", "whatever",
+        "kuch bhi", "kuch acha", "khana chahiye",
     }
     is_ambiguous = (
         lower.strip("?.!") in ambiguous_phrases
-        or (len(words) <= 3 and not any(k in lower for k in ["biryani", "dosa", "idli", "jain", "chinese", "dessert", "paneer", "prawn", "egg", "cancel", "track", "cart", "preview", "menu", "yes", "confirm", "no"]) and not rest_id_match and not dish_id_match)
+        or (len(words) <= 3 and not any(k in lower for k in ["biryani", "dosa", "idli", "jain", "chinese", "dessert", "paneer", "prawn", "egg", "cancel", "track", "cart", "preview", "menu", "yes", "haan", "confirm", "no", "dikhao", "chahiye", "clear"]) and not rest_id_match and not dish_id_match)
     )
 
-    # Extract quantity
+    # Extract quantity (English + Hindi word numbers)
     qty = 1
+    hindi_nums = {"ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5}
     qty_match = re.search(r"\b(\d{1,2})\s+(?:[a-z]+\s+){0,2}(?:biryani|biryanis|dosa|dosas|idli|idlis|plates?|bowls?|items?|meals?|combos?|paneer|chicken|rice)", lower)
+    hindi_qty_match = re.search(r"\b(ek|do|teen|char|chaar|paanch|panch)\s+(?:[a-z]+\s+){0,2}(?:biryani|dosa|idli|plate|paneer|chicken|masala)", lower)
     if qty_match:
         qty = max(1, min(50, int(qty_match.group(1))))
-    elif "for two" in lower or "for 2" in lower or "make it two" in lower:
+    elif hindi_qty_match:
+        qty = hindi_nums[hindi_qty_match.group(1)]
+    elif "for two" in lower or "for 2" in lower or "make it two" in lower or "do kar do" in lower:
         qty = 2
-    elif "for three" in lower or "for 3" in lower:
+    elif "for three" in lower or "for 3" in lower or "teen kar do" in lower:
         qty = 3
 
-    # Extract budget / max_price
+    # Extract budget / max_price (English + Hinglish 'under 300 rupees', 'budget 500 kar do', '300 ke andar')
     max_total: Optional[int] = None
-    budget_match = re.search(r"(?:under|below|less than|max|within|budget(?:\s+of)?)\s*(?:rs\.?|inr|₹)?\s*(\d{2,5})", lower)
+    budget_match = re.search(
+        r"(?:under|below|less than|max|within|budget(?:\s+of)?)\s*(?:rs\.?|inr|₹)?\s*(\d{2,5})"
+        r"|(\d{2,5})\s*(?:rs\.?|rupees|rupaye|₹)?\s*(?:ke\s+andar|tak|mein)",
+        lower,
+    )
     if budget_match:
-        max_total = int(budget_match.group(1))
+        max_total = int(budget_match.group(1) or budget_match.group(2))
     elif profile_budget:
         max_total = int(profile_budget)
 
@@ -110,13 +135,13 @@ def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], pr
     if eta_match:
         max_eta = int(eta_match.group(1))
 
-    # Extract spice preference
+    # Extract spice preference (English + Hinglish)
     min_spice: Optional[int] = None
     max_spice: Optional[int] = None
-    if any(k in lower for k in ["spicy", "hot", "fiery", "extra spicy"]):
-        min_spice = 3
-    elif any(k in lower for k in ["light", "mild", "not spicy", "less spicy"]):
+    if any(k in lower for k in ["kam spicy", "less spicy", "light", "mild", "not spicy", "bina mirchi"]):
         max_spice = 2
+    elif any(k in lower for k in ["spicy", "hot", "fiery", "extra spicy", "teekha", "zyada spicy"]):
+        min_spice = 3
 
     # Extract diet
     diet = profile_diet
@@ -169,12 +194,18 @@ def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], pr
                 allergen_conflict_requested.append(al)
 
     return {
+        "language": language,
         "is_confirm": is_confirm,
+        "is_order_place_request": is_order_place_request,
         "is_cancel": is_cancel,
         "is_track": is_track,
-        "is_view_cart": "cart" in lower and not query,
-        "is_preview": "preview" in lower or "checkout" in lower,
-        "is_ambiguous": is_ambiguous and not (is_confirm or is_cancel or is_track),
+        "is_clear_cart": is_clear_cart,
+        "is_increment_existing": is_increment_existing,
+        "is_remove_item": is_remove_item,
+        "is_replace_intent": is_replace_intent,
+        "is_view_cart": ("cart" in lower or "basket" in lower) and not query and not is_clear_cart and not is_remove_item,
+        "is_preview": "preview" in lower or "checkout" in lower or is_order_place_request,
+        "is_ambiguous": is_ambiguous and not (is_confirm or is_cancel or is_track or is_clear_cart or is_increment_existing or is_remove_item or is_replace_intent),
         "order_id": order_id_match.group(1) if order_id_match else None,
         "restaurant_id": rest_id_match.group(1) if rest_id_match else None,
         "restaurant_name_query": restaurant_name_query,
@@ -318,6 +349,7 @@ async def run_genie_turn(
     ui_meta: dict[str, Any] = {
         "llm_provider": "local",
         "llm_model": "deterministic-local-v1",
+        "language": parsed["language"],
         "input_tokens": 0,
         "output_tokens": 0,
         "total_tokens": 0,
@@ -379,6 +411,16 @@ async def run_genie_turn(
                 else:
                     assistant_reply = f"Could not place the order: {err.get('message', 'Unknown error')}"
 
+    # 1b. Voice/text safety: casual "yes"/"haan"/"confirm" with NO active preview
+    # MUST NOT trigger discovery, cart mutations, or order placement!
+    elif parsed["is_confirm"] and not active_conf_id:
+        ui_meta["asked_clarifying_question"] = True
+        assistant_reply = (
+            "Abhi koi active order preview nahi hai confirm karne ke liye. Pehle batao kya order karna hai?"
+            if parsed["language"] == "hinglish"
+            else "There is no active order preview to confirm right now. Tell me what you'd like to order first!"
+        )
+
     # 2. Track order
     elif parsed["is_track"] and parsed["order_id"]:
         res = await client.call_tool("track_order", {"order_id": parsed["order_id"]})
@@ -399,15 +441,100 @@ async def run_genie_turn(
         else:
             assistant_reply = f"Unable to cancel order: {(res.get('error') or {}).get('message')}"
 
-    # 4. View cart
+    # 4. View cart (grouped multi-restaurant, English + Hinglish)
+    elif parsed["is_clear_cart"]:
+        from app.services.commerce import clear_cart
+        await clear_cart(db, user.id)
+        conv.pending_confirmation_id = None
+        conv.awaiting_high_value_confirm = False
+        assistant_reply = (
+            "Cart clear kar diya hai! Kuch naya order karna ho to batao."
+            if parsed["language"] == "hinglish"
+            else "Your cart has been cleared. Let me know what you'd like to order!"
+        )
+
+    elif parsed["is_remove_item"] and not parsed["is_cancel"]:
+        cv = await client.call_tool("view_cart", {})
+        c_items = (cv.get("data") or {}).get("items") or []
+        q_norm = (parsed["query"] or "").lower()
+        matches = [i for i in c_items if (q_norm and q_norm in i["name"].lower()) or (parsed["dish_id"] and i["dish_id"] == parsed["dish_id"])]
+        if len(matches) == 1:
+            rm = await client.call_tool("add_to_cart", {"dish_id": matches[0]["dish_id"], "operation": "remove"})
+            if rm.get("ok"):
+                conv.pending_confirmation_id = None
+                assistant_reply = (
+                    f"**{matches[0]['name']}** cart se hata diya hai."
+                    if parsed["language"] == "hinglish"
+                    else f"Removed **{matches[0]['name']}** from your cart."
+                )
+            else:
+                assistant_reply = f"Could not remove item: {(rm.get('error') or {}).get('message')}"
+        elif len(matches) > 1 or not c_items:
+            ui_meta["asked_clarifying_question"] = True
+            assistant_reply = (
+                "Cart mein kaunsi item hatani hai? Exact naam batao please."
+                if parsed["language"] == "hinglish"
+                else "Which exact item would you like to remove from your cart?"
+            )
+        else:
+            ui_meta["asked_clarifying_question"] = True
+            assistant_reply = (
+                "Yeh item aapke cart mein nahi mili. Cart items: " + ", ".join(i["name"] for i in c_items)
+                if parsed["language"] == "hinglish"
+                else "I couldn't find that item in your cart. Current items: " + ", ".join(i["name"] for i in c_items)
+            )
+
+    elif parsed["is_increment_existing"] and parsed["query"] is not None:
+        cv = await client.call_tool("view_cart", {})
+        c_items = (cv.get("data") or {}).get("items") or []
+        matches = [i for i in c_items if parsed["query"].lower() in i["name"].lower()]
+        if len(matches) == 1:
+            add_res = await client.call_tool("add_to_cart", {"dish_id": matches[0]["dish_id"], "quantity": 1, "operation": "add"})
+            if add_res.get("ok"):
+                new_qty = matches[0]["quantity"] + 1
+                assistant_reply = (
+                    f"Ek aur **{matches[0]['name']}** add kar diya (total qty: **{new_qty}**). Checkout preview dikhaun?"
+                    if parsed["language"] == "hinglish"
+                    else f"Added one more **{matches[0]['name']}** (new qty: **{new_qty}**). Would you like to preview your order?"
+                )
+            else:
+                assistant_reply = f"Could not add item: {(add_res.get('error') or {}).get('message')}"
+        else:
+            ui_meta["asked_clarifying_question"] = True
+            assistant_reply = (
+                f"**{parsed['query']}** ke multiple ya zero matches mile cart mein — kaunsa dish add karna hai?"
+                if parsed["language"] == "hinglish"
+                else f"Please clarify which exact **{parsed['query']}** dish you want to add one more of."
+            )
+
     elif parsed["is_view_cart"]:
         res = await client.call_tool("view_cart", {})
         data = res.get("data") or {}
         if data.get("item_count", 0) == 0:
-            assistant_reply = "Your cart is currently empty. Tell me what you're craving!"
+            assistant_reply = (
+                "Aapka cart abhi khaali hai. Batao kya khana pasand karoge!"
+                if parsed["language"] == "hinglish"
+                else "Your cart is currently empty. Tell me what you're craving!"
+            )
         else:
-            items_txt = ", ".join(f"{i['quantity']}x {i['name']} (₹{i['line_total']})" for i in data["items"])
-            assistant_reply = f"Your cart from **{data['restaurant']['name']}**: {items_txt}. Total: **₹{data['total_amount']}** (ETA ~{data['eta']['eta_minutes']} min)."
+            groups = data.get("restaurants") or []
+            if len(groups) > 1:
+                lines = [
+                    "Aapka multi-restaurant cart:" if parsed["language"] == "hinglish" else "Your multi-restaurant cart:"
+                ]
+                for g in groups:
+                    rn = g["restaurant"]["name"]
+                    it_txt = ", ".join(f"{i['quantity']}x {i['name']} (₹{i['line_total']})" for i in g["items"])
+                    lines.append(f"- **{rn}**: {it_txt} | Subtotal ₹{g['subtotal']}, Delivery ₹{g['delivery_fee']}, ETA ~{g['eta']['eta_minutes']} min")
+                lines.append(f"**Grand Total: ₹{data['total_amount']}**")
+                assistant_reply = "\n".join(lines)
+            else:
+                items_txt = ", ".join(f"{i['quantity']}x {i['name']} (₹{i['line_total']})" for i in data["items"])
+                rest_name = (data.get("restaurant") or {}).get("name", "restaurant")
+                if parsed["language"] == "hinglish":
+                    assistant_reply = f"Aapka cart **{rest_name}** se: {items_txt}. Total: **₹{data['total_amount']}** (ETA ~{data['eta']['eta_minutes']} min)."
+                else:
+                    assistant_reply = f"Your cart from **{rest_name}**: {items_txt}. Total: **₹{data['total_amount']}** (ETA ~{data['eta']['eta_minutes']} min)."
 
     # 5. Preview checkout explicitly
     elif parsed["is_preview"]:
@@ -629,13 +756,6 @@ async def run_genie_turn(
                 )
             else:
                 best_dish = dishes[0]
-                # Start fresh cart if switching restaurants during chat
-                cart_view = await client.call_tool("view_cart", {})
-                existing_rest = ((cart_view.get("data") or {}).get("restaurant") or {}).get("id")
-                if existing_rest and existing_rest != chosen_restaurant["id"]:
-                    from app.services.commerce import clear_cart
-                    await clear_cart(db, user.id)
-
                 add_res = await client.call_tool(
                     "add_to_cart",
                     {"dish_id": best_dish["id"], "quantity": parsed["quantity"]},
@@ -656,13 +776,17 @@ async def run_genie_turn(
                         budget_note = ""
                         if prev.get("budget_warning"):
                             budget_note = f"\n> **Budget Alert:** {prev['budget_warning']}"
-                        assistant_reply = (
-                            f"{not_found_note}"
-                            f"I added **{parsed['quantity']}x {best_dish['name']}** from **{chosen_restaurant['name']}** "
-                            f"({chosen_restaurant['rating']}★, {chosen_restaurant['cuisine']}) to your cart — "
-                            f"verified safe for **{parsed['diet']}** diet"
+                        intro = (
+                            f"Maine **{parsed['quantity']}x {best_dish['name']}** (**{chosen_restaurant['name']}**, {chosen_restaurant['rating']}★) aapke cart mein add kar diya hai — **{parsed['diet']}** diet ke liye safe"
+                            + (f" aur **{', '.join(parsed['allergens'])}** free" if parsed["allergens"] else "")
+                            + ".\n\n"
+                            if parsed["language"] == "hinglish"
+                            else f"I added **{parsed['quantity']}x {best_dish['name']}** from **{chosen_restaurant['name']}** ({chosen_restaurant['rating']}★, {chosen_restaurant['cuisine']}) to your cart — verified safe for **{parsed['diet']}** diet"
                             + (f" and free of **{', '.join(parsed['allergens'])}**" if parsed["allergens"] else "")
                             + ".\n\n"
+                        )
+                        assistant_reply = (
+                            f"{not_found_note}{intro}"
                             + _format_preview_message(prev, settings.HIGH_VALUE_THRESHOLD_INR)
                             + budget_note
                         )
@@ -692,19 +816,31 @@ async def run_genie_turn(
 
 
 def _format_preview_message(prev: dict[str, Any], threshold: int) -> str:
-    items_str = "\n".join(
-        f"- {i['quantity']}x **{i['name']}** — ₹{i['line_total']}"
-        for i in prev.get("items", [])
-    )
+    groups = prev.get("checkout_groups") or []
     eta = prev.get("eta") or {}
-    lines = [
-        f"**Order Preview** (`{prev['confirmation_id']}`)",
-        items_str,
-        f"- Subtotal: ₹{prev['subtotal']} | Delivery: ₹{prev['delivery_fee']} | Tax: ₹{prev['tax']}",
-        f"- **Total: ₹{prev['total_amount']}** | ETA: **{eta.get('eta_minutes')} min** ({eta.get('prep_minutes')}m prep + {eta.get('travel_minutes')}m travel)",
-        f"- Deliver to: {prev['delivery_address']['line1']}",
-        "",
-    ]
+    if len(groups) > 1:
+        lines = [f"**Consolidated Multi-Restaurant Preview** (`{prev['confirmation_id']}` — {len(groups)} restaurants)"]
+        for g in groups:
+            rn = g["restaurant"]["name"]
+            items_s = ", ".join(f"{i['quantity']}x {i['name']} (₹{i['line_total']})" for i in g["items"])
+            lines.append(f"- **{rn}**: {items_s} — ₹{g['total_amount']} (ETA {g['eta']['eta_minutes']} min)")
+        lines.append(f"- Aggregate Subtotal: ₹{prev['subtotal']} | Delivery: ₹{prev['delivery_fee']} | Tax: ₹{prev['tax']}")
+        lines.append(f"- **Grand Total: ₹{prev['total_amount']}** | Max ETA: **{eta.get('eta_minutes')} min**")
+        lines.append(f"- Deliver to: {prev['delivery_address']['line1']}")
+        lines.append("")
+    else:
+        items_str = "\n".join(
+            f"- {i['quantity']}x **{i['name']}** — ₹{i['line_total']}"
+            for i in prev.get("items", [])
+        )
+        lines = [
+            f"**Order Preview** (`{prev['confirmation_id']}`)",
+            items_str,
+            f"- Subtotal: ₹{prev['subtotal']} | Delivery: ₹{prev['delivery_fee']} | Tax: ₹{prev['tax']}",
+            f"- **Total: ₹{prev['total_amount']}** | ETA: **{eta.get('eta_minutes')} min** ({eta.get('prep_minutes')}m prep + {eta.get('travel_minutes')}m travel)",
+            f"- Deliver to: {prev['delivery_address']['line1']}",
+            "",
+        ]
     if prev.get("requires_high_value_confirm"):
         lines.append(
             f"**High-Value Safeguard (> ₹{threshold}):** This order totals **₹{prev['total_amount']}**. "

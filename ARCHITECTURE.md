@@ -516,3 +516,39 @@ Implemented in `backend/eval/run_eval.py`:
 4. **Distance-aware budget calculation in the Genie agent:** Initial evaluation (35/40, 87.5%) revealed that a flat ₹45 delivery+tax buffer caused 5 budget overruns on longer-distance restaurants (where delivery fees scale up to ₹77). Computing the exact `calculate_delivery_fee(distance_km) + round(price * 0.05)` ceiling inside `genie.py` raised evaluation performance to 40/40 (100.0%) with 0 budget violations.
 5. **Deterministic `local` default agent:** While `.env.example` supports optional Gemini, OpenAI, and Anthropic keys, the default `local` orchestrator guarantees zero-cost, reproducible, sub-150ms evaluation runs without requiring third-party credentials from judges.
 6. **Dataset kept outside Git history (`.gitignore`):** Original competition JSON/CSV files are ignored in `.gitignore` and referenced through configurable `DATASET_PATH`, avoiding accidental redistribution while remaining 100% reproducible locally.
+
+---
+
+## Multi-Restaurant Checkout, Hinglish, Group Ordering & Voice Architecture
+
+### Multi-Restaurant Atomic Checkout Model (`a1b2c3d4e5f6`)
+
+```mermaid
+erDiagram
+    USERS ||--o| CARTS : owns
+    CARTS ||--o{ CART_ITEMS : contains
+    RESTAURANTS ||--o{ CART_ITEMS : supplies
+    USERS ||--o{ ORDER_CONFIRMATIONS : requests
+    ORDER_CONFIRMATIONS ||--o| CHECKOUTS : "UNIQUE(confirmation_id)"
+    CHECKOUTS ||--|{ ORDERS : "groups 1..N"
+    RESTAURANTS ||--o{ ORDERS : fulfills
+    GROUP_ORDERS ||--o{ GROUP_PARTICIPANTS : includes
+    GROUP_ORDERS ||--o{ GROUP_CART_ITEMS : holds
+    GROUP_PARTICIPANTS ||--o{ GROUP_CART_ITEMS : owns
+    GROUP_ORDERS ||--o| CHECKOUTS : "owner checkout"
+```
+
+- **Replay & atomicity invariant:** Moving `UNIQUE(confirmation_id)` to parent `checkouts` and applying `UNIQUE(confirmation_id, restaurant_id)` on child `orders` ensures a confirmation can be consumed at most once across the entire checkout while producing exactly one independent `Order` per restaurant inside a single DB transaction. If any restaurant fails revalidation (closed, out-of-area, diet/allergen violation), the transaction rolls back with zero partial orders.
+- **Backward compatibility:** `place_order` preserves top-level `Order` fields (`id`, `status`, `items[]`, ...) for existing single-restaurant callers while adding `checkout_id`, `is_multi_restaurant`, `checkout_total_amount`, and `restaurant_orders[]`. `track_order` accepts both `ORD-*` and `CHK-*`. `cancel_order` cancels only the targeted restaurant order and recomputes `checkouts.status` (`PARTIAL_CANCELLED` / `ALL_CANCELLED`).
+
+### Group Ordering Security Boundary (`b2c3d4e5f6a7`)
+
+- **Public invite link (`/group/{invite_token}`):** 192-bit opaque token — never embeds `user_id`.
+- **Guest token isolation:** Guests receive a random `gst_*` token whose SHA-256 hash is stored in `group_participants.guest_session_token_hash`. Guests can only browse the group's city catalog and mutate their own items; they have zero access to `/api/auth/me`, `/api/cart`, `/api/orders`, or the owner's `line1` delivery address.
+- **Individual safety enforcement:** Every item is validated against its **owning participant's** `diet` (incl. Jain) and `allergens` (incl. `T92` text contradictions) both at add-time and during owner checkout.
+- **Owner-only checkout & real-time sync:** Only `group.owner_user_id` can preview/place checkout (`403 OWNER_REQUIRED`), using a `group_id`-bound `order_confirmations` token. Live updates stream over `GET /api/groups/{token}/events` (in-process `OrderEventHub` SSE) with a 10s client polling fallback.
+
+### Hinglish & Voice Pipeline
+
+- **Language detection:** `detect_user_language()` classifies Devanagari (`hindi`), mixed-script markers (`hinglish`), or `english`. Gemini matches the user's language without translating dish/restaurant names; the deterministic local fallback handles core Hinglish commands.
+- **Voice ordering:** `useVoiceOrdering` uses browser `SpeechRecognition` (`en-IN` / `hi-IN`) + editable transcript + optional `speechSynthesis` toggle. All voice transcripts flow through the identical `POST /api/agent/chat/stream` pipeline and `preview_order → place_order` gate. Casual `"yes"` / `"haan"` with no active `pending_confirmation_id` is explicitly rejected without calling search, cart, or order tools.

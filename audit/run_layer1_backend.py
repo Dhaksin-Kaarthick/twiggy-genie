@@ -425,14 +425,34 @@ async def main():
             rec("T64", "Commerce", "Order from closed restaurant R013 rejected", "PASS" if (r64.status_code==400 and r64.json()["detail"]["code"]=="RESTAURANT_CLOSED") else "FAIL",
                 "400 RESTAURANT_CLOSED", f"HTTP {r64.status_code} {r64.text[:100]}", f"dish={closed_did}", "Critical", 0.1)
 
-            # --- T65: Single-restaurant cart enforcement ---
+            # --- T65: Multi-restaurant basket grouping & exact totals (subtotal + delivery_fee + tax) ---
             t0 = time.perf_counter()
             await hc.delete(f"{API}/api/cart", headers=h42)
             await hc.post(f"{API}/api/cart/items", headers=h42, json={"dish_id": "D0001", "quantity": 1})
             r65 = await hc.post(f"{API}/api/cart/items", headers=h42, json={"dish_id": tdid_260, "quantity": 1})
-            ok = r65.status_code == 409 and r65.json()["detail"]["code"] == "DIFFERENT_RESTAURANT"
-            rec("T65", "Commerce", "Mixing two restaurants in single cart", "PASS" if ok else "FAIL",
-                "409 DIFFERENT_RESTAURANT", f"HTTP {r65.status_code}", "R001 vs temp rest", "High", (time.perf_counter()-t0)*1000)
+            b65 = r65.json() if r65.status_code == 200 else {}
+            groups65 = b65.get("restaurants") or []
+            per_rest_ok = all(
+                g.get("subtotal", 0) + g.get("delivery_fee", 0) + g.get("tax", 0) == g.get("total_amount", -1)
+                and g.get("tax") == round(g.get("subtotal", 0) * 0.05)
+                for g in groups65
+            )
+            ok = (
+                r65.status_code == 200
+                and b65.get("restaurant_count") == 2
+                and b65.get("is_multi_restaurant") is True
+                and b65.get("restaurant") is None
+                and per_rest_ok
+                and sum(g.get("subtotal", 0) for g in groups65) == b65.get("subtotal")
+                and sum(g.get("delivery_fee", 0) for g in groups65) == b65.get("delivery_fee")
+                and sum(g.get("tax", 0) for g in groups65) == b65.get("tax")
+                and sum(g.get("total_amount", 0) for g in groups65) == b65.get("total_amount")
+                and b65.get("subtotal", 0) + b65.get("delivery_fee", 0) + b65.get("tax", 0) == b65.get("total_amount", -1)
+            )
+            rec("T65", "Commerce", "Multi-restaurant basket grouping & exact totals", "PASS" if ok else "FAIL",
+                "200 with 2 grouped restaurants and sub+deliv+tax==total",
+                f"HTTP {r65.status_code} count={b65.get('restaurant_count')} sub={b65.get('subtotal')} deliv={b65.get('delivery_fee')} tax={b65.get('tax')} total={b65.get('total_amount')}",
+                "R001 + temp rest", "High", (time.perf_counter()-t0)*1000)
 
             # --- T66: Dish price changes after menu retrieval / add_to_cart ---
             t0 = time.perf_counter()

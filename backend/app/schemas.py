@@ -134,3 +134,35 @@ class AgentChatRequest(BaseModel):
     conversation_id: Optional[str] = None
     confirmation_id: Optional[str] = None
     high_value_confirmed: bool = False
+
+
+# ---------- Group Ordering ----------
+class GroupCreateRequest(BaseModel):
+    title: str = Field(default="Group Feast", min_length=1, max_length=120)
+    city: Optional[str] = None
+    budget_limit: Optional[int] = Field(default=None, gt=0)
+    expires_in_minutes: int = Field(default=120, ge=15, le=720)
+    address_id: Optional[str] = None
+
+
+class GroupJoinRequest(BaseModel):
+    display_name: str = Field(..., min_length=1, max_length=60)
+    diet: Optional[DietType] = None
+    allergens: Optional[list[str]] = None
+
+
+class GroupItemRequest(BaseModel):
+    dish_id: str = ""
+    quantity: int = Field(default=1, ge=0, le=50)
+    operation: Literal["add", "set", "remove"] = "add"
+    item_id: Optional[str] = None
+
+
+class GroupPreviewRequest(BaseModel):
+    address_id: Optional[str] = None
+    allow_over_budget: bool = False
+
+
+class GroupPlaceOrderRequest(BaseModel):
+    confirmation_id: str = Field(..., min_length=5, max_length=64)
+    high_value_confirmed: bool = False

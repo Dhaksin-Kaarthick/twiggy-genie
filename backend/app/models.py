@@ -44,6 +44,7 @@ class User(Base):
     profile: Mapped[Optional["UserProfile"]] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
     addresses: Mapped[List["Address"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     cart: Mapped[Optional["Cart"]] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
+    checkouts: Mapped[List["Checkout"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     orders: Mapped[List["Order"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     confirmations: Mapped[List["OrderConfirmation"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     conversations: Mapped[List["Conversation"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -156,12 +157,14 @@ class CartItem(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     cart_id: Mapped[str] = mapped_column(String(36), ForeignKey("carts.id", ondelete="CASCADE"), nullable=False, index=True)
+    restaurant_id: Mapped[str] = mapped_column(String(16), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, index=True)
     dish_id: Mapped[str] = mapped_column(String(16), ForeignKey("dishes.id", ondelete="CASCADE"), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
 
     cart: Mapped["Cart"] = relationship(back_populates="items")
+    restaurant: Mapped["Restaurant"] = relationship()
     dish: Mapped["Dish"] = relationship()
 
     __table_args__ = (
@@ -171,14 +174,46 @@ class CartItem(Base):
     )
 
 
+class Checkout(Base):
+    __tablename__ = "checkouts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # CHK-XXXXXXXX
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    address_id: Mapped[str] = mapped_column(String(36), ForeignKey("addresses.id", ondelete="RESTRICT"), nullable=False)
+    confirmation_id: Mapped[str] = mapped_column(String(64), ForeignKey("order_confirmations.id", ondelete="RESTRICT"), unique=True, nullable=False)
+    group_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    subtotal: Mapped[int] = mapped_column(Integer, nullable=False)
+    delivery_fee: Mapped[int] = mapped_column(Integer, nullable=False)
+    tax: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    restaurant_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="PLACED", index=True)
+    delivery_address_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    high_value_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now())
+
+    user: Mapped["User"] = relationship(back_populates="checkouts")
+    orders: Mapped[List["Order"]] = relationship(back_populates="checkout")
+
+    __table_args__ = (
+        CheckConstraint("restaurant_count >= 1", name="ck_checkouts_restaurant_count"),
+        CheckConstraint(
+            "status IN ('PLACED', 'IN_PROGRESS', 'DELIVERED', 'PARTIAL_CANCELLED', 'ALL_CANCELLED')",
+            name="ck_checkouts_status",
+        ),
+    )
+
+
 class OrderConfirmation(Base):
     __tablename__ = "order_confirmations"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)  # conf_<urlsafe_token>
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    restaurant_id: Mapped[str] = mapped_column(String(16), ForeignKey("restaurants.id", ondelete="RESTRICT"), nullable=False)
+    restaurant_id: Mapped[Optional[str]] = mapped_column(String(16), ForeignKey("restaurants.id", ondelete="RESTRICT"), nullable=True)
     address_id: Mapped[str] = mapped_column(String(36), ForeignKey("addresses.id", ondelete="RESTRICT"), nullable=False)
     cart_snapshot: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    restaurants_snapshot: Mapped[Optional[list[dict[str, Any]]]] = mapped_column(JSONB, nullable=True)
     cart_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     subtotal: Mapped[int] = mapped_column(Integer, nullable=False)
     delivery_fee: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -189,10 +224,12 @@ class OrderConfirmation(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     consumed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     order_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    checkout_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    group_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
 
     user: Mapped["User"] = relationship(back_populates="confirmations")
-    restaurant: Mapped["Restaurant"] = relationship()
+    restaurant: Mapped[Optional["Restaurant"]] = relationship()
     address: Mapped["Address"] = relationship()
 
 
@@ -200,10 +237,11 @@ class Order(Base):
     __tablename__ = "orders"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)  # ORD-XXXXXXXX
+    checkout_id: Mapped[Optional[str]] = mapped_column(String(32), ForeignKey("checkouts.id", ondelete="SET NULL"), nullable=True, index=True)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     restaurant_id: Mapped[str] = mapped_column(String(16), ForeignKey("restaurants.id", ondelete="RESTRICT"), nullable=False)
     address_id: Mapped[str] = mapped_column(String(36), ForeignKey("addresses.id", ondelete="RESTRICT"), nullable=False)
-    confirmation_id: Mapped[str] = mapped_column(String(64), ForeignKey("order_confirmations.id", ondelete="RESTRICT"), unique=True, nullable=False)
+    confirmation_id: Mapped[str] = mapped_column(String(64), ForeignKey("order_confirmations.id", ondelete="RESTRICT"), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="PLACED", index=True)
     subtotal: Mapped[int] = mapped_column(Integer, nullable=False)
     delivery_fee: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -216,6 +254,7 @@ class Order(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now())
     cancelled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    checkout: Mapped[Optional["Checkout"]] = relationship(back_populates="orders")
     user: Mapped["User"] = relationship(back_populates="orders")
     restaurant: Mapped["Restaurant"] = relationship()
     items: Mapped[List["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
@@ -230,6 +269,7 @@ class Order(Base):
             "status IN ('PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED')",
             name="ck_orders_status",
         ),
+        UniqueConstraint("confirmation_id", "restaurant_id", name="uq_orders_confirmation_restaurant"),
         Index("ix_orders_user_status", "user_id", "status"),
     )
 
@@ -300,4 +340,85 @@ class Message(Base):
 
     __table_args__ = (
         CheckConstraint("role IN ('user', 'assistant', 'system')", name="ck_messages_role"),
+    )
+
+
+class GroupOrder(Base):
+    __tablename__ = "group_orders"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    invite_token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    owner_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    address_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("addresses.id", ondelete="SET NULL"), nullable=True)
+    title: Mapped[str] = mapped_column(String(120), nullable=False, default="Group Feast")
+    city: Mapped[str] = mapped_column(String(64), nullable=False, default="Bengaluru")
+    budget_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="OPEN", index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    checkout_id: Mapped[Optional[str]] = mapped_column(String(32), ForeignKey("checkouts.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now())
+
+    owner: Mapped["User"] = relationship()
+    address: Mapped[Optional["Address"]] = relationship()
+    participants: Mapped[List["GroupParticipant"]] = relationship(
+        back_populates="group",
+        cascade="all, delete-orphan",
+        order_by="GroupParticipant.joined_at",
+    )
+    items: Mapped[List["GroupCartItem"]] = relationship(
+        back_populates="group",
+        cascade="all, delete-orphan",
+        order_by="GroupCartItem.created_at",
+    )
+
+    __table_args__ = (
+        CheckConstraint("status IN ('OPEN', 'LOCKED', 'CHECKED_OUT', 'EXPIRED', 'CANCELLED')", name="ck_group_orders_status"),
+    )
+
+
+class GroupParticipant(Base):
+    __tablename__ = "group_participants"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    group_id: Mapped[str] = mapped_column(String(36), ForeignKey("group_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    guest_session_token_hash: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True)
+    display_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    diet: Mapped[str] = mapped_column(String(20), nullable=False, default="nonveg")
+    allergens: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    is_owner: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
+
+    group: Mapped["GroupOrder"] = relationship(back_populates="participants")
+    items: Mapped[List["GroupCartItem"]] = relationship(back_populates="participant", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        CheckConstraint("diet IN ('veg', 'egg', 'nonveg', 'jain')", name="ck_group_participants_diet"),
+        UniqueConstraint("group_id", "user_id", name="uq_group_participants_group_user"),
+    )
+
+
+class GroupCartItem(Base):
+    __tablename__ = "group_cart_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    group_id: Mapped[str] = mapped_column(String(36), ForeignKey("group_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    participant_id: Mapped[str] = mapped_column(String(36), ForeignKey("group_participants.id", ondelete="CASCADE"), nullable=False, index=True)
+    restaurant_id: Mapped[str] = mapped_column(String(16), ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, index=True)
+    dish_id: Mapped[str] = mapped_column(String(16), ForeignKey("dishes.id", ondelete="CASCADE"), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now())
+
+    group: Mapped["GroupOrder"] = relationship(back_populates="items")
+    participant: Mapped["GroupParticipant"] = relationship(back_populates="items")
+    restaurant: Mapped["Restaurant"] = relationship()
+    dish: Mapped["Dish"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("group_id", "participant_id", "dish_id", name="uq_group_cart_items_grp_part_dish"),
+        CheckConstraint("quantity > 0 AND quantity <= 50", name="ck_group_cart_items_quantity"),
+        CheckConstraint("unit_price > 0", name="ck_group_cart_items_unit_price"),
     )

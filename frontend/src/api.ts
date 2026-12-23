@@ -1,6 +1,25 @@
-import { CartState, Dish, EvalSummary, Order, OrderPreview, Restaurant, ToolTraceEntry, User, UserProfile } from './types';
+import { CartState, Dish, EvalSummary, GroupCatalogDish, GroupOrderState, GroupSummaryItem, Order, OrderPreview, Restaurant, ToolTraceEntry, User, UserProfile } from './types';
 
 const TOKEN_KEY = 'twiggy_genie_token';
+const GUEST_GROUP_KEY_PREFIX = 'twiggy_group_guest_';
+
+export function getGroupGuestToken(inviteToken: string): string | null {
+  try {
+    return localStorage.getItem(`${GUEST_GROUP_KEY_PREFIX}${inviteToken}`);
+  } catch {
+    return null;
+  }
+}
+
+export function setGroupGuestToken(inviteToken: string, token: string | null): void {
+  try {
+    const key = `${GUEST_GROUP_KEY_PREFIX}${inviteToken}`;
+    if (token) localStorage.setItem(key, token);
+    else localStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 /**
  * Optional public backend origin (e.g. "https://api.example.com") for production
@@ -162,4 +181,62 @@ export const api = {
     }
   },
   evalResults: () => request<EvalSummary>('/api/eval/results'),
+
+  // Group ordering (guest-safe headers strictly scoped to /api/groups/{token}/*)
+  createGroup: (payload: { title: string; city?: string; budget_limit?: number | null; expires_in_minutes?: number }) =>
+    request<GroupOrderState>('/api/groups', { method: 'POST', body: JSON.stringify(payload) }),
+  listGroups: () => request<GroupSummaryItem[]>('/api/groups'),
+  getGroup: (inviteToken: string) => {
+    const gt = getGroupGuestToken(inviteToken);
+    return request<GroupOrderState>(`/api/groups/${encodeURIComponent(inviteToken)}`, {
+      headers: gt ? { 'X-Group-Guest-Token': gt } : {},
+    });
+  },
+  joinGroup: (inviteToken: string, payload: { display_name: string; diet?: string; allergens?: string[] }) => {
+    const gt = getGroupGuestToken(inviteToken);
+    return request<{ guest_token: string | null; group: GroupOrderState }>(
+      `/api/groups/${encodeURIComponent(inviteToken)}/join`,
+      { method: 'POST', body: JSON.stringify(payload), headers: gt ? { 'X-Group-Guest-Token': gt } : {} }
+    );
+  },
+  leaveGroup: (inviteToken: string) => {
+    const gt = getGroupGuestToken(inviteToken);
+    return request<GroupOrderState>(`/api/groups/${encodeURIComponent(inviteToken)}/leave`, {
+      method: 'POST',
+      headers: gt ? { 'X-Group-Guest-Token': gt } : {},
+    });
+  },
+  groupCatalog: (inviteToken: string, query?: string) => {
+    const gt = getGroupGuestToken(inviteToken);
+    const qs = query ? `?query=${encodeURIComponent(query)}` : '';
+    return request<{ city: string; viewer_diet: string; viewer_allergens: string[]; dishes: GroupCatalogDish[] }>(
+      `/api/groups/${encodeURIComponent(inviteToken)}/catalog${qs}`,
+      { headers: gt ? { 'X-Group-Guest-Token': gt } : {} }
+    );
+  },
+  addGroupItem: (inviteToken: string, payload: { dish_id: string; quantity?: number; operation?: 'add' | 'set' | 'remove'; item_id?: string }) => {
+    const gt = getGroupGuestToken(inviteToken);
+    return request<GroupOrderState>(`/api/groups/${encodeURIComponent(inviteToken)}/items`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: gt ? { 'X-Group-Guest-Token': gt } : {},
+    });
+  },
+  removeGroupItem: (inviteToken: string, itemId: string) => {
+    const gt = getGroupGuestToken(inviteToken);
+    return request<GroupOrderState>(`/api/groups/${encodeURIComponent(inviteToken)}/items/${encodeURIComponent(itemId)}`, {
+      method: 'DELETE',
+      headers: gt ? { 'X-Group-Guest-Token': gt } : {},
+    });
+  },
+  previewGroup: (inviteToken: string, allow_over_budget = false) =>
+    request<OrderPreview>(`/api/groups/${encodeURIComponent(inviteToken)}/preview`, {
+      method: 'POST',
+      body: JSON.stringify({ allow_over_budget }),
+    }),
+  placeGroupOrder: (inviteToken: string, confirmation_id: string, high_value_confirmed = false) =>
+    request<{ checkout_id: string; group_id: string; status: string; total_amount: number; restaurant_orders: Order[] }>(
+      `/api/groups/${encodeURIComponent(inviteToken)}/checkout`,
+      { method: 'POST', body: JSON.stringify({ confirmation_id, high_value_confirmed }) }
+    ),
 };

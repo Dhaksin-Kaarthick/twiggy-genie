@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import agent, auth, cart, catalog, eval as eval_api, orders, profile
+from app.api import agent, auth, cart, catalog, eval as eval_api, groups, orders, profile
 from app.config import get_settings
 from app.database import DB_UNAVAILABLE_CODE, DB_UNAVAILABLE_MESSAGE, is_db_unavailable_error
 from app.services.simulator import simulator_loop
@@ -120,5 +120,6 @@ app.include_router(profile.router)
 app.include_router(catalog.router)
 app.include_router(cart.router)
 app.include_router(orders.router)
+app.include_router(groups.router)
 app.include_router(agent.router)
 app.include_router(eval_api.router)

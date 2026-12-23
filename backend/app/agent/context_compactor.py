@@ -138,13 +138,17 @@ def _compact_get_menu(data: dict[str, Any], max_dishes: int) -> dict[str, Any]:
 def _compact_cart(data: dict[str, Any]) -> dict[str, Any]:
     r = data.get("restaurant") or {}
     eta = data.get("eta") or {}
-    return {
+    groups = data.get("restaurants") or []
+    out: dict[str, Any] = {
         "r_id": r.get("id"),
         "r_name": r.get("name"),
+        "r_count": data.get("restaurant_count", 1 if r else 0),
+        "multi": bool(data.get("is_multi_restaurant")),
         "count": data.get("item_count", 0),
         "items": [
             {
                 "id": i.get("dish_id"),
+                "r_id": i.get("restaurant_id"),
                 "name": i.get("name"),
                 "qty": i.get("quantity"),
                 "unit": i.get("unit_price"),
@@ -162,19 +166,42 @@ def _compact_cart(data: dict[str, Any]) -> dict[str, Any]:
         "budget": data.get("user_budget"),
         "in_budget": data.get("within_user_budget"),
     }
+    if len(groups) > 1:
+        out["groups"] = [
+            {
+                "r_id": (g.get("restaurant") or {}).get("id"),
+                "r_name": (g.get("restaurant") or {}).get("name"),
+                "sub": g.get("subtotal"),
+                "deliv": g.get("delivery_fee"),
+                "tax": g.get("tax"),
+                "total": g.get("total_amount"),
+                "eta_m": (g.get("eta") or {}).get("eta_minutes"),
+            }
+            for g in groups
+        ]
+    return out
 
 
 def _compact_preview(data: dict[str, Any]) -> dict[str, Any]:
     r = data.get("restaurant") or {}
     eta = data.get("eta") or {}
     addr = data.get("delivery_address") or {}
+    groups = data.get("checkout_groups") or []
     out: dict[str, Any] = {
         "conf_id": data.get("confirmation_id"),
         "r_id": r.get("id"),
         "r_name": r.get("name"),
+        "r_count": data.get("restaurant_count", 1),
+        "multi": bool(data.get("is_multi_restaurant")),
         "addr": addr.get("line1"),
         "items": [
-            {"id": i.get("dish_id"), "name": i.get("name"), "qty": i.get("quantity"), "line": i.get("line_total")}
+            {
+                "id": i.get("dish_id"),
+                "r_id": i.get("restaurant_id"),
+                "name": i.get("name"),
+                "qty": i.get("quantity"),
+                "line": i.get("line_total"),
+            }
             for i in (data.get("items") or [])
         ],
         "subtotal": data.get("subtotal"),
@@ -184,14 +211,43 @@ def _compact_preview(data: dict[str, Any]) -> dict[str, Any]:
         "eta_m": eta.get("eta_minutes"),
         "hv_confirm": bool(data.get("requires_high_value_confirm")),
     }
+    if len(groups) > 1:
+        out["groups"] = [
+            {
+                "r_id": (g.get("restaurant") or {}).get("id"),
+                "r_name": (g.get("restaurant") or {}).get("name"),
+                "total": g.get("total_amount"),
+                "eta_m": (g.get("eta") or {}).get("eta_minutes"),
+            }
+            for g in groups
+        ]
     if data.get("budget_warning"):
         out["budget_warn"] = data["budget_warning"]
     return out
 
 
 def _compact_order(data: dict[str, Any]) -> dict[str, Any]:
+    if data.get("restaurant_orders") and len(data["restaurant_orders"]) > 1:
+        return {
+            "checkout_id": data.get("checkout_id") or data.get("id"),
+            "status": data.get("checkout_status") or data.get("status"),
+            "total": data.get("checkout_total_amount") or data.get("total_amount"),
+            "multi": True,
+            "orders": [
+                {
+                    "id": o.get("id"),
+                    "r_name": o.get("restaurant_name"),
+                    "status": o.get("status"),
+                    "total": o.get("total_amount"),
+                    "eta_m": o.get("eta_minutes"),
+                    "can_cancel": o.get("can_cancel"),
+                }
+                for o in data["restaurant_orders"]
+            ],
+        }
     return {
         "id": data.get("id"),
+        "checkout_id": data.get("checkout_id"),
         "status": data.get("status"),
         "r_name": data.get("restaurant_name"),
         "total": data.get("total_amount"),

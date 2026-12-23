@@ -169,9 +169,10 @@ async def tool_get_menu(
     name="add_to_cart",
     description=(
         "Add, update/set quantity, or remove a dish (e.g. D0001) in the authenticated user's cart. "
+        "Supports items from MULTIPLE restaurants in one shared basket. "
         "Supports optional `operation`: 'add' (default, additive), 'set' (replaces quantity; 0 removes), "
-        "or 'remove' (deletes dish from cart). Enforces open-restaurant status, single-restaurant cart "
-        "integrity, dietary/Jain rules, allergen safety, and optional hard budget cap (max_total)."
+        "or 'remove' (deletes dish from cart). Enforces open-restaurant status, dietary/Jain rules, "
+        "allergen safety, and optional aggregate hard budget cap (max_total)."
     ),
 )
 async def tool_add_to_cart(
@@ -202,7 +203,7 @@ async def tool_add_to_cart(
 
 @mcp.tool(
     name="view_cart",
-    description="Return the authenticated user's current cart with itemized prices, fees, tax, total, ETA, and budget status.",
+    description="Return the authenticated user's current basket grouped by restaurant, with per-restaurant and aggregate prices, fees, tax, total, ETA, and budget status.",
 )
 async def tool_view_cart() -> str:
     try:
@@ -219,10 +220,10 @@ async def tool_view_cart() -> str:
 @mcp.tool(
     name="preview_order",
     description=(
-        "Revalidate all items, restaurant open status, delivery service area, diet, allergens, "
-        "and budget (enforces user's profile default_budget automatically by default; pass "
-        "`allow_over_budget=true` only after explicit user approval). Calculates final total "
-        "and ETA and issues a single-use expiring `confirmation_id` required by `place_order`. "
+        "Revalidate all items across every restaurant in the basket (open status, delivery service area, "
+        "diet, allergens, and aggregate budget — enforces user's profile default_budget automatically; pass "
+        "`allow_over_budget=true` only after explicit user approval). Calculates per-restaurant and total "
+        "amounts/ETAs and issues a single-use expiring `confirmation_id` covering the complete checkout. "
         "Does NOT place the order."
     ),
 )
@@ -253,9 +254,10 @@ async def tool_preview_order(
 @mcp.tool(
     name="place_order",
     description=(
-        "Place an order atomically using a valid, unconsumed, unexpired `confirmation_id` "
-        "returned by `preview_order` for the authenticated user. Orders exceeding ₹2,000 "
-        "additionally require `high_value_confirmed=true` after explicit second user approval."
+        "Atomically place one parent checkout and separate restaurant-level orders using a valid, "
+        "unconsumed, unexpired `confirmation_id` returned by `preview_order`. Orders exceeding ₹2,000 "
+        "additionally require `high_value_confirmed=true` after explicit second user approval. "
+        "All-or-nothing: if any restaurant fails validation, zero orders are created."
     ),
 )
 async def tool_place_order(confirmation_id: str, high_value_confirmed: bool = False) -> str:
@@ -277,7 +279,7 @@ async def tool_place_order(confirmation_id: str, high_value_confirmed: bool = Fa
 
 @mcp.tool(
     name="track_order",
-    description="Track the live status, ETA, items, and status history of an order owned by the authenticated user.",
+    description="Track the live status, ETA, items, and status history of an order (ORD-*) or consolidated checkout (CHK-*) owned by the authenticated user.",
 )
 async def tool_track_order(order_id: str) -> str:
     try:

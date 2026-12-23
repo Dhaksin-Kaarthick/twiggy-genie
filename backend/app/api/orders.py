@@ -69,6 +69,14 @@ async def list_orders_endpoint(
     return await commerce.list_orders(db, current_user.id)
 
 
+@router.get("/checkouts")
+async def list_checkouts_endpoint(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    return await commerce.list_checkouts(db, current_user.id)
+
+
 @router.get("/orders/{order_id}")
 async def get_order_endpoint(
     order_id: str,

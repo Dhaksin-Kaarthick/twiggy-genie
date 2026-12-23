@@ -62,6 +62,8 @@ export interface Dish {
 
 export interface CartItem {
   dish_id: string;
+  restaurant_id?: string;
+  restaurant_name?: string;
   name: string;
   veg_type: string;
   jain_friendly: boolean;
@@ -72,6 +74,17 @@ export interface CartItem {
   unit_price: number;
   line_total: number;
   safe_for_user: boolean;
+}
+
+export interface CartRestaurantGroup {
+  restaurant: Restaurant;
+  items: CartItem[];
+  item_count?: number;
+  subtotal: number;
+  delivery_fee: number;
+  tax: number;
+  total_amount: number;
+  eta: EtaInfo;
 }
 
 export interface EtaInfo {
@@ -85,6 +98,9 @@ export interface EtaInfo {
 export interface CartState {
   cart_id: string;
   restaurant: Restaurant | null;
+  restaurants?: CartRestaurantGroup[];
+  restaurant_count?: number;
+  is_multi_restaurant?: boolean;
   items: CartItem[];
   item_count: number;
   subtotal: number;
@@ -103,6 +119,9 @@ export interface OrderPreview {
   expires_at: string;
   ttl_seconds: number;
   restaurant: Restaurant;
+  checkout_groups?: CartRestaurantGroup[];
+  restaurant_count?: number;
+  is_multi_restaurant?: boolean;
   delivery_address: Address;
   items: CartItem[];
   subtotal: number;
@@ -125,6 +144,7 @@ export interface OrderStatusEntry {
 
 export interface Order {
   id: string;
+  checkout_id?: string | null;
   restaurant_id: string;
   restaurant_name: string | null;
   restaurant_city: string | null;
@@ -140,6 +160,9 @@ export interface Order {
   can_cancel: boolean;
   created_at: string | null;
   updated_at: string | null;
+  is_multi_restaurant?: boolean;
+  checkout_total_amount?: number;
+  restaurant_orders?: Order[];
   items: {
     dish_id: string;
     name: string;
@@ -151,6 +174,102 @@ export interface Order {
     line_total: number;
   }[];
   status_history: OrderStatusEntry[];
+}
+
+export interface GroupCartItem {
+  id: string;
+  dish_id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  participant_id: string;
+  participant_name: string;
+  participant_diet: string | null;
+  name: string;
+  veg_type: string;
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  prep_minutes: number;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  safe_for_participant: boolean;
+  can_edit: boolean;
+}
+
+export interface GroupParticipant {
+  participant_id: string;
+  display_name: string;
+  diet: string | null;
+  allergens: string[];
+  is_owner: boolean;
+  is_guest: boolean;
+  item_count: number;
+  subtotal: number;
+  estimated_total_share: number;
+  items: GroupCartItem[];
+}
+
+export interface GroupOrderState {
+  group_id: string;
+  invite_token: string;
+  title: string;
+  city: string;
+  status: 'OPEN' | 'LOCKED' | 'CHECKED_OUT' | 'EXPIRED' | 'CANCELLED';
+  budget_limit: number | null;
+  expires_at: string;
+  checkout_id: string | null;
+  participant_count: number;
+  participants: GroupParticipant[];
+  restaurants: {
+    restaurant: Restaurant;
+    items: GroupCartItem[];
+    item_count: number;
+    subtotal: number;
+    delivery_fee: number;
+    tax: number;
+    total_amount: number;
+    eta: EtaInfo;
+  }[];
+  restaurant_count: number;
+  items: GroupCartItem[];
+  item_count: number;
+  subtotal: number;
+  delivery_fee: number;
+  tax: number;
+  total_amount: number;
+  eta: EtaInfo | null;
+  requires_high_value_confirm: boolean;
+  high_value_threshold: number;
+  safety_issues: { participant_id: string; participant_name: string; dish_id: string; dish_name: string; reason: string }[];
+  within_group_budget: boolean;
+  viewer: {
+    participant_id: string;
+    display_name: string;
+    diet: string;
+    allergens: string[];
+    is_owner: boolean;
+    is_guest: boolean;
+  } | null;
+  delivery_address?: { id: string; label: string; line1: string; city: string };
+}
+
+export interface GroupSummaryItem {
+  group_id: string;
+  invite_token: string;
+  title: string;
+  city: string;
+  status: string;
+  is_owner: boolean;
+  participant_count: number;
+  item_count: number;
+  expires_at: string;
+  checkout_id: string | null;
+}
+
+export interface GroupCatalogDish extends Dish {
+  restaurant_name: string;
+  cuisine: string;
 }
 
 export interface ToolTraceEntry {

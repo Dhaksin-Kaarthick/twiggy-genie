@@ -70,11 +70,16 @@ export default function CartAndPreview({
               <div className="w-9 h-9 rounded-2xl bg-[#E9F2E3] text-[#355C36] flex items-center justify-center">
                 <ShoppingBag className="w-4 h-4" />
               </div>
-              <div>
+            <div>
                 <h2 className="font-display text-lg font-medium text-[#30362F]">Live Cart</h2>
                 {!isUnloaded && !isEmpty && (
                   <p className="text-xs text-[#858B80]">
-                    {cart.item_count} item{cart.item_count === 1 ? '' : 's'} from {cart.restaurant?.name}
+                    {cart.item_count} item{cart.item_count === 1 ? '' : 's'}
+                    {cart.is_multi_restaurant
+                      ? ` across ${cart.restaurant_count || cart.restaurants?.length || 2} restaurants`
+                      : cart.restaurant?.name
+                      ? ` from ${cart.restaurant.name}`
+                      : ''}
                   </p>
                 )}
               </div>
@@ -159,9 +164,15 @@ export default function CartAndPreview({
             <>
               <div className="mb-5 pb-4 border-b border-[#E9EDE5] flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="font-display font-medium text-[#30362F]">{cart.restaurant?.name}</div>
+                  <div className="font-display font-medium text-[#30362F]">
+                    {cart.is_multi_restaurant
+                      ? `Multi-Restaurant Basket (${cart.restaurant_count || cart.restaurants?.length} kitchens)`
+                      : cart.restaurant?.name}
+                  </div>
                   <div className="text-xs text-[#858B80] mt-0.5">
-                    {cart.restaurant?.cuisine} • {cart.restaurant?.city} • {cart.restaurant?.rating} ★
+                    {cart.is_multi_restaurant
+                      ? 'Separate restaurant orders created atomically in one consolidated checkout.'
+                      : `${cart.restaurant?.cuisine} • ${cart.restaurant?.city} • ${cart.restaurant?.rating} ★`}
                   </div>
                 </div>
                 {cart.user_budget ? (
@@ -179,59 +190,106 @@ export default function CartAndPreview({
                 ) : null}
               </div>
 
-              <div className="space-y-3.5">
-                {cart.items.map((item) => (
+              <div className="space-y-5">
+                {(cart.restaurants && cart.restaurants.length > 0
+                  ? cart.restaurants
+                  : [
+                      {
+                        restaurant: cart.restaurant!,
+                        items: cart.items,
+                        subtotal: cart.subtotal,
+                        delivery_fee: cart.delivery_fee,
+                        tax: cart.tax,
+                        total_amount: cart.total_amount,
+                        eta: cart.eta!,
+                      },
+                    ]
+                ).map((group) => (
                   <div
-                    key={item.dish_id}
-                    className="flex items-center gap-3.5 p-3 rounded-2xl bg-[#F7F9F4] border border-[#E9EDE5]"
+                    key={group.restaurant?.id || 'single'}
+                    className="rounded-2xl border border-[#DCEFD0] bg-[#F7F9F4]/60 p-3.5 sm:p-4 space-y-3"
                   >
-                    <DishImage
-                      src={getDishImage({ name: item.name, veg_type: item.veg_type as 'veg' | 'egg' | 'nonveg' })}
-                      fallbackSrc={getDishFallbackImage({ name: item.name, veg_type: item.veg_type as 'veg' | 'egg' | 'nonveg' })}
-                      alt={item.name}
-                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover bg-white border border-[#E9EDE5] shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <DietDot vegType={item.veg_type} />
-                        <span className="text-sm font-medium text-[#30362F] truncate">{item.name}</span>
-                        {item.jain_friendly && (
-                          <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-full bg-[#DCEFD0] text-[#355C36] font-medium">
-                            Jain
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E9EDE5]">
+                      <div>
+                        <div className="font-display text-sm font-semibold text-[#30362F] flex items-center gap-2">
+                          <span>{group.restaurant?.name}</span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                              group.restaurant?.is_open
+                                ? 'bg-[#DCEFD0] text-[#355C36]'
+                                : 'bg-[#FDF1EE] text-[#A44636]'
+                            }`}
+                          >
+                            {group.restaurant?.is_open ? 'Open' : 'Closed'}
                           </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-[#858B80] mt-1">
-                        ₹{item.unit_price} each • {item.prep_minutes} min prep • <span className="font-mono">{item.dish_id}</span>
-                      </div>
-                      {item.allergens.length > 0 && (
-                        <div className="text-[11px] text-[#858B80] mt-0.5 capitalize">
-                          Allergens: {item.allergens.map((a) => a.replace('_', ' ')).join(', ')}
                         </div>
-                      )}
+                        <div className="text-[11px] text-[#858B80]">
+                          {group.restaurant?.cuisine} • {group.restaurant?.city}
+                          {group.eta ? ` • ETA ${group.eta.eta_minutes} min` : ''}
+                        </div>
+                      </div>
+                      <div className="text-right text-[11px] text-[#858B80]">
+                        <div>Sub ₹{group.subtotal} • Deliv ₹{group.delivery_fee} • Tax ₹{group.tax}</div>
+                        <div className="font-semibold text-[#355C36]">Kitchen Total: ₹{group.total_amount}</div>
+                      </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 sm:gap-3 shrink-0">
-                      <div className="flex items-center gap-1.5 bg-white border border-[#E9EDE5] rounded-full px-1.5 py-1">
-                        <button
-                          disabled={busy}
-                          onClick={() => onUpdateQty(item.dish_id, item.quantity - 1)}
-                          aria-label={`Decrease quantity of ${item.name}`}
-                          className="w-7 h-7 rounded-full hover:bg-[#E9F2E3] text-[#355C36] flex items-center justify-center transition"
+                    <div className="space-y-2.5">
+                      {group.items.map((item) => (
+                        <div
+                          key={item.dish_id}
+                          className="flex items-center gap-3.5 p-2.5 rounded-xl bg-white border border-[#E9EDE5]"
                         >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <span className="w-5 text-center text-sm font-medium text-[#30362F]">{item.quantity}</span>
-                        <button
-                          disabled={busy}
-                          onClick={() => onUpdateQty(item.dish_id, item.quantity + 1)}
-                          aria-label={`Increase quantity of ${item.name}`}
-                          className="w-7 h-7 rounded-full hover:bg-[#E9F2E3] text-[#355C36] flex items-center justify-center transition"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <span className="w-16 text-right text-sm font-semibold text-[#355C36]">₹{item.line_total}</span>
+                          <DishImage
+                            src={getDishImage({ name: item.name, veg_type: item.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                            fallbackSrc={getDishFallbackImage({ name: item.name, veg_type: item.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                            alt={item.name}
+                            className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover bg-[#F7F9F4] border border-[#E9EDE5] shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <DietDot vegType={item.veg_type} />
+                              <span className="text-sm font-medium text-[#30362F] truncate">{item.name}</span>
+                              {item.jain_friendly && (
+                                <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-full bg-[#DCEFD0] text-[#355C36] font-medium">
+                                  Jain
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#858B80] mt-0.5">
+                              ₹{item.unit_price} each • {item.prep_minutes}m prep
+                            </div>
+                            {item.allergens.length > 0 && (
+                              <div className="text-[11px] text-[#858B80] mt-0.5 capitalize">
+                                Allergens: {item.allergens.map((a) => a.replace('_', ' ')).join(', ')}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 sm:gap-3 shrink-0">
+                            <div className="flex items-center gap-1.5 bg-[#F7F9F4] border border-[#E9EDE5] rounded-full px-1.5 py-1">
+                              <button
+                                disabled={busy}
+                                onClick={() => onUpdateQty(item.dish_id, item.quantity - 1)}
+                                aria-label={`Decrease quantity of ${item.name}`}
+                                className="w-7 h-7 rounded-full hover:bg-[#E9F2E3] text-[#355C36] flex items-center justify-center transition"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="w-5 text-center text-sm font-medium text-[#30362F]">{item.quantity}</span>
+                              <button
+                                disabled={busy}
+                                onClick={() => onUpdateQty(item.dish_id, item.quantity + 1)}
+                                aria-label={`Increase quantity of ${item.name}`}
+                                className="w-7 h-7 rounded-full hover:bg-[#E9F2E3] text-[#355C36] flex items-center justify-center transition"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <span className="w-14 text-right text-sm font-semibold text-[#355C36]">₹{item.line_total}</span>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ))}
@@ -244,7 +302,11 @@ export default function CartAndPreview({
                   <span>₹{cart.subtotal}</span>
                 </div>
                 <div className="flex justify-between text-[#30362F]/80">
-                  <span>Delivery fee ({cart.eta?.distance_km ?? 0} km)</span>
+                  <span>
+                    {cart.is_multi_restaurant
+                      ? `Delivery fees (${cart.restaurant_count || cart.restaurants?.length} kitchens)`
+                      : `Delivery fee (${cart.eta?.distance_km ?? 0} km)`}
+                  </span>
                   <span>₹{cart.delivery_fee}</span>
                 </div>
                 <div className="flex justify-between text-[#30362F]/80">
@@ -340,25 +402,51 @@ export default function CartAndPreview({
 
               <div className="bg-[#F7F9F4] border border-[#E9EDE5] rounded-2xl p-4 text-xs space-y-2.5">
                 <div className="font-display font-medium text-sm text-[#30362F]">
-                  {preview.restaurant.name} ({preview.restaurant.id})
+                  {preview.is_multi_restaurant
+                    ? `Consolidated Checkout (${preview.restaurant_count} restaurants)`
+                    : `${preview.restaurant.name} (${preview.restaurant.id})`}
                 </div>
                 <div className="text-[#858B80]">
                   Deliver to: <span className="text-[#30362F] font-medium">{preview.delivery_address.line1}</span>
                 </div>
-                <div className="border-t border-[#E9EDE5] pt-2.5 space-y-1.5">
-                  {preview.items.map((it) => (
-                    <div key={it.dish_id} className="flex justify-between text-[#30362F]">
-                      <span>{it.quantity}× {it.name}</span>
-                      <span className="font-medium">₹{it.line_total}</span>
-                    </div>
-                  ))}
-                </div>
+                {preview.checkout_groups && preview.checkout_groups.length > 1 ? (
+                  <div className="border-t border-[#E9EDE5] pt-2.5 space-y-2">
+                    {preview.checkout_groups.map((grp) => (
+                      <div key={grp.restaurant.id} className="bg-white border border-[#E9EDE5] rounded-xl p-2.5 space-y-1">
+                        <div className="flex justify-between font-semibold text-[#30362F]">
+                          <span>{grp.restaurant.name}</span>
+                          <span className="text-[#355C36]">₹{grp.total_amount}</span>
+                        </div>
+                        {grp.items.map((it) => (
+                          <div key={it.dish_id} className="flex justify-between text-[#858B80]">
+                            <span>{it.quantity}× {it.name}</span>
+                            <span>₹{it.line_total}</span>
+                          </div>
+                        ))}
+                        <div className="text-[10px] text-[#858B80]">
+                          Delivery ₹{grp.delivery_fee} • Tax ₹{grp.tax} • ETA {grp.eta.eta_minutes} min
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="border-t border-[#E9EDE5] pt-2.5 space-y-1.5">
+                    {preview.items.map((it) => (
+                      <div key={it.dish_id} className="flex justify-between text-[#30362F]">
+                        <span>{it.quantity}× {it.name}</span>
+                        <span className="font-medium">₹{it.line_total}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="border-t border-[#E9EDE5] pt-2.5 flex justify-between font-semibold text-sm text-[#30362F]">
-                  <span>Final Total</span>
+                  <span>Grand Total</span>
                   <span className="text-[#355C36]">₹{preview.total_amount}</span>
                 </div>
                 <div className="text-[#858B80]">
-                  ETA: {preview.eta.eta_minutes} min ({preview.eta.prep_minutes}m prep + {preview.eta.travel_minutes}m travel)
+                  {preview.is_multi_restaurant
+                    ? `Max ETA: ${preview.eta.eta_minutes} min (separate deliveries per kitchen)`
+                    : `ETA: ${preview.eta.eta_minutes} min (${preview.eta.prep_minutes}m prep + ${preview.eta.travel_minutes}m travel)`}
                 </div>
               </div>
 

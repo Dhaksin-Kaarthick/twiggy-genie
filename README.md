@@ -725,3 +725,62 @@ Configure the Vercel project importing this repository with:
 - **Multi-worker SSE scaling:** Replace the in-memory `OrderEventHub` with PostgreSQL `LISTEN/NOTIFY` or Redis Pub/Sub before running multiple API replicas.
 - **Dynamic open-hours checking:** Currently closed-restaurant protection checks the dataset's `is_open` boolean flag; time-of-day enforcement against `open_hours` (e.g., `18:00-02:00`) is a planned enhancement.
 - **Dish-level search ranking & personalization:** Add PostgreSQL full-text search / `pg_trgm` or vector embeddings for richer semantic dish matching across all 3,000 dishes.
+
+---
+
+## 17. Advanced Commerce & Bonus Features (Implemented Locally — Pending Production Migration)
+
+> **Migration status:** Revisions `a1b2c3d4e5f6` (`multi_restaurant_checkout`) and `b2c3d4e5f6a7` (`group_ordering`) are verified locally on Docker PostgreSQL (`upgrade` → `downgrade` → `upgrade`) and **have not yet been applied to live Supabase production**.
+
+### 1. Multi-Restaurant Basket & Consolidated Atomic Checkout
+- **One basket, multiple restaurants:** `cart_items.restaurant_id` tracks each dish's kitchen independently. `carts.restaurant_id` stays populated for 1-restaurant carts and becomes `NULL` when empty or holding 2+ restaurants.
+- **Parent `checkouts` table (`CHK-XXXXXXXX`):** Owns `UNIQUE(confirmation_id)` for checkout-wide single-use replay protection. `orders` adds `checkout_id` and enforces `UNIQUE(confirmation_id, restaurant_id)` so one confirmation creates at most one child `Order` per restaurant.
+- **All-or-nothing atomicity:** `place_order` revalidates every restaurant (`is_open`, delivery area) and every dish (diet, Jain, allergens, DB prices) inside one transaction *before* creating any `Checkout` or `Order`. If 1 of 3 restaurants fails, **zero** orders are created.
+- **Backward-compatible 8 MCP tools:** Zero tools added/removed/renamed:
+  - `view_cart` keeps flat `items[]` + `restaurant` (single or `null`) and adds grouped `restaurants[]`, `restaurant_count`, `is_multi_restaurant`.
+  - `preview_order` adds `checkout_groups[]`, `restaurant_count`, `is_multi_restaurant`, with one SHA-256 fingerprint across all restaurants.
+  - `place_order` returns primary `Order` fields at top level plus `checkout_id`, `checkout_status`, `checkout_total_amount`, `restaurant_orders[]`.
+  - `track_order` accepts both `ORD-*` (with `sibling_orders[]`) and `CHK-*`.
+  - `cancel_order` cancels only the target restaurant order and updates `checkouts.status` (`PARTIAL_CANCELLED` / `ALL_CANCELLED`).
+- **New endpoint:** `GET /api/checkouts`.
+
+### 2. Hinglish & Multi-Language Support
+- Automatic language detection (`english` / `hinglish` / `hindi` via Devanagari range & Hinglish marker regex) in `backend/app/agent/gemini_agent.py`.
+- Gemini system instruction matches the user's language naturally without translating restaurant/dish names.
+- Deterministic local fallback (`backend/app/agent/genie.py`) understands Hinglish discovery (`chahiye`, `rupees`), spice (`kam spicy`, `teekha`), cart (`cart dikhao`, `cart clear kar do`), edits (`ek aur`, `hata do`), and checkout (`order place kar do`).
+- **Voice & confirmation safety:** Casual `"yes"` / `"haan"` with **no active `pending_confirmation_id`** never triggers searches, cart changes, or order placement.
+
+### 3. Secure Group Ordering (`/group/{invite_token}`)
+- **Tables (migration `b2c3d4e5f6a7`):** `group_orders`, `group_participants`, `group_cart_items`.
+- **Endpoints (`backend/app/api/groups.py`):**
+  - `POST /api/groups`, `GET /api/groups` *(authenticated)*
+  - `GET /api/groups/{token}`, `POST /api/groups/{token}/join`, `POST /api/groups/{token}/leave`
+  - `GET /api/groups/{token}/catalog`, `POST /api/groups/{token}/items`, `DELETE /api/groups/{token}/items/{item_id}`
+  - `POST /api/groups/{token}/preview`, `POST /api/groups/{token}/checkout` *(owner-only)*
+  - `GET /api/groups/{token}/events` *(SSE live sync; frontend also falls back to 10s polling)*
+- **Security invariants:** 192-bit opaque invite tokens (no `user_id` in URL); guests receive a scoped `gst_*` token stored only as SHA-256 hash (`X-Group-Guest-Token`, zero access to owner's `/api/auth/me`, addresses, `/api/cart`, or `/api/orders`, and owner's `line1` address is hidden); **per-participant** diet & allergen checks enforced at add time and revalidated across every participant before checkout; participant item ownership (`403 ITEM_NOT_OWNED`); single-instance sliding-window rate limiter (`429 RATE_LIMITED`); owner-only checkout (`403 OWNER_REQUIRED`) with expiry (`410`), replay block (`409`), and `> ₹2,000` double confirmation.
+
+### 4. Voice Ordering (`frontend/src/hooks/useVoiceOrdering.ts`)
+- Integrated directly into the Genie AI chat composer (mic start/stop, `EN/HI` (`en-IN`) vs `हिं` (`hi-IN`) locale toggle, listening indicator, **editable** transcription bar before sending, mute-able `speechSynthesis` TTS toggle that summarizes long menus).
+- Graceful fallback to text input when `SpeechRecognition` is unsupported or mic permission is denied.
+- Routes straight through the same `POST /api/agent/chat/stream` and `preview_order → place_order` confirmation gate — voice can never bypass safety rules.
+
+### 5. Local Verification Results (Isolated Local Docker PostgreSQL)
+- **Alembic migrations:** `9660475562a0 → a1b2c3d4e5f6 → b2c3d4e5f6a7` (tested upgrade, downgrade back to `9660475562a0`, and re-upgrade to `head`).
+- **Non-Gemini pytest suite:** **`63 passed, 4 deselected in 7.65s`** *(command: `cd backend && PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/pytest -p asyncio -v tests/ -k "not live_"`)*.
+  - Includes `test_cart_state_consistency.py` (3-restaurant basket, atomic closed-restaurant rollback, concurrent double-submit, independent cancel, allergen & clear isolation), `test_hinglish_and_voice.py`, and `test_group_ordering.py`.
+- **Frontend production build:** `cd frontend && npm run build` — **`1592 modules transformed`, `dist/index.html` built in `2.55s`**.
+
+### Local Setup Note for New Migrations
+```bash
+cd backend
+DATABASE_URL="postgresql+asyncpg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie" \
+SYNC_DATABASE_URL="postgresql+psycopg://twiggy:twiggy_dev_password@localhost:5432/twiggy_genie" \
+./.venv/bin/alembic upgrade head
+```
+
+### Known Limitations
+- **Production DB not yet migrated:** Live Supabase remains at `9660475562a0` until approved deployment.
+- **In-process group SSE & rate limiter:** Suitable for single-instance Render; multi-replica production should move both to Redis Pub/Sub or PostgreSQL `LISTEN/NOTIFY`.
+- **Browser speech recognition availability:** Web Speech API (`SpeechRecognition`) works best in Chrome/Edge; Firefox/Safari fall back cleanly to editable text input.
+- **4 live Gemini pytest tests** (`-k live_`): not re-run to conserve free-tier API quota.

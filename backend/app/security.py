@@ -86,15 +86,48 @@ def generate_order_id() -> str:
     return f"ORD-{secrets.token_hex(4).upper()}"
 
 
-def compute_cart_fingerprint(restaurant_id: str, items: list[dict[str, Any]], address_id: str) -> str:
-    canonical = {
-        "restaurant_id": restaurant_id,
+def generate_checkout_id() -> str:
+    return f"CHK-{secrets.token_hex(4).upper()}"
+
+
+def generate_group_invite_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def generate_guest_token() -> str:
+    return f"gst_{secrets.token_urlsafe(24)}"
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def compute_cart_fingerprint(
+    restaurant_id: Optional[str],
+    items: list[dict[str, Any]],
+    address_id: str,
+    group_id: Optional[str] = None,
+) -> str:
+    """Deterministic SHA-256 fingerprint across single- or multi-restaurant baskets."""
+    canonical: dict[str, Any] = {
         "address_id": address_id,
         "items": sorted(
-            [{"dish_id": i["dish_id"], "quantity": int(i["quantity"]), "unit_price": int(i["unit_price"])} for i in items],
-            key=lambda x: x["dish_id"],
+            [
+                {
+                    "restaurant_id": str(i.get("restaurant_id") or restaurant_id or ""),
+                    "dish_id": str(i["dish_id"]),
+                    "quantity": int(i["quantity"]),
+                    "unit_price": int(i["unit_price"]),
+                }
+                for i in items
+            ],
+            key=lambda x: (x["restaurant_id"], x["dish_id"]),
         ),
     }
+    if restaurant_id and len({x["restaurant_id"] for x in canonical["items"]}) <= 1:
+        canonical["restaurant_id"] = restaurant_id
+    if group_id:
+        canonical["group_id"] = group_id
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 

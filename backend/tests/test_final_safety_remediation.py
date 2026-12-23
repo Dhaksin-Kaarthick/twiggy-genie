@@ -171,7 +171,7 @@ async def test_t92_consistent_across_search_menu_cart_and_preview():
             # 4. preview_order ALSO blocks if a contradictory item somehow ended up in the cart
             await commerce.add_to_cart(db, user.id, d_safe, 1)
             cart = (await db.execute(select(Cart).where(Cart.user_id == user.id))).scalar_one()
-            db.add(CartItem(cart_id=cart.id, dish_id=d_bad, quantity=1, unit_price=150))
+            db.add(CartItem(cart_id=cart.id, restaurant_id=rid, dish_id=d_bad, quantity=1, unit_price=150))
             await db.commit()
             with pytest.raises(commerce.CommerceError) as pe:
                 await commerce.preview_order(db, user.id)

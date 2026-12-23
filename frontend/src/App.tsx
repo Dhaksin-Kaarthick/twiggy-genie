@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   LogOut,
   Menu,
+  Mic,
+  MicOff,
   Package,
   Search,
   Send,
@@ -12,6 +14,9 @@ import {
   ShoppingBag,
   Sparkles,
   User as UserIcon,
+  Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { api, apiUrl, getToken, setToken } from './api';
@@ -20,11 +25,13 @@ import { BrandLogo, LeafAccent } from './components/Botanicals';
 import CartAndPreview from './components/CartAndPreview';
 import EvalDashboard from './components/EvalDashboard';
 import Footer from './components/Footer';
+import GroupOrderPage from './components/GroupOrderPage';
 import HomePage, { PopularDishItem } from './components/HomePage';
 import OrderTracker from './components/OrderTracker';
 import RestaurantDetailPage from './components/RestaurantDetailPage';
 import RestaurantsPage from './components/RestaurantsPage';
 import ToolTracePanel from './components/ToolTracePanel';
+import { useVoiceOrdering } from './hooks/useVoiceOrdering';
 import {
   CartState,
   ChatMessage,
@@ -44,6 +51,7 @@ type View =
   | 'chat'
   | 'cart'
   | 'orders'
+  | 'groups'
   | 'eval'
   | 'profile';
 
@@ -52,11 +60,37 @@ const ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shell
 
 const QUICK_PROMPTS = [
   'Find vegetarian options under ₹400 with no peanuts',
+  'Mujhe spicy veg food chahiye under 300 rupees',
+  'Cart dikhao',
   'I want something spicy and Jain-friendly',
-  'Show me South Indian dishes under ₹350',
   'Order 10 paneer biryanis for the office',
-  'Something light and healthy',
+  'Ek aur masala dosa add kar do',
 ];
+
+function extractGroupTokenFromPath(): string | null {
+  if (typeof window === 'undefined') return null;
+  const m = window.location.pathname.match(/^\/group\/([A-Za-z0-9_-]{8,80})\/?$/);
+  return m ? m[1] : null;
+}
+
+function makeEmptyCart(prev: CartState): CartState {
+  return {
+    ...prev,
+    restaurant: null,
+    restaurants: [],
+    restaurant_count: 0,
+    is_multi_restaurant: false,
+    items: [],
+    item_count: 0,
+    subtotal: 0,
+    delivery_fee: 0,
+    tax: 0,
+    total_amount: 0,
+    eta: null,
+    requires_high_value_confirm: false,
+    within_user_budget: true,
+  };
+}
 
 function renderMarkdownLite(text: string) {
   const parts = text.split(/(\*\*.*?\*\*|`.*?`)/g);
@@ -85,7 +119,9 @@ function renderMarkdownLite(text: string) {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
-  const [view, setView] = useState<View>('home');
+  const [groupInviteToken, setGroupInviteToken] = useState<string | null>(() => extractGroupTokenFromPath());
+  const [view, setView] = useState<View>(() => (extractGroupTokenFromPath() ? 'groups' : 'home'));
+  const voice = useVoiceOrdering();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [headerSearchOpen, setHeaderSearchOpen] = useState(false);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
@@ -306,10 +342,15 @@ export default function App() {
       | 'chat'
       | 'cart'
       | 'orders'
+      | 'groups'
       | 'eval'
       | 'profile'
   ) => {
     setMobileMenuOpen(false);
+    if (target !== 'groups' && window.location.pathname.startsWith('/group/')) {
+      window.history.replaceState({}, '', '/');
+      setGroupInviteToken(null);
+    }
     if (target === 'explore' || target === 'about' || target === 'blog' || target === 'faq') {
       const sectionMap = {
         explore: 'section-categories',
@@ -413,19 +454,7 @@ export default function App() {
                 : i
             );
       if (nextItems.length === 0) {
-        setCart({
-          ...cart,
-          restaurant: null,
-          items: [],
-          item_count: 0,
-          subtotal: 0,
-          delivery_fee: 0,
-          tax: 0,
-          total_amount: 0,
-          eta: null,
-          requires_high_value_confirm: false,
-          within_user_budget: true,
-        });
+        setCart(makeEmptyCart(cart));
       } else {
         const nextSubtotal = nextItems.reduce((sum, i) => sum + i.line_total, 0);
         const nextTax = Math.round(nextSubtotal * 0.05);
@@ -463,19 +492,7 @@ export default function App() {
     const prevCart = cart;
     const mutationSeq = ++cartReqSeqRef.current;
     if (cart) {
-      setCart({
-        ...cart,
-        restaurant: null,
-        items: [],
-        item_count: 0,
-        subtotal: 0,
-        delivery_fee: 0,
-        tax: 0,
-        total_amount: 0,
-        eta: null,
-        requires_high_value_confirm: false,
-        within_user_budget: true,
-      });
+      setCart(makeEmptyCart(cart));
     }
     setPreview(null);
     try {
@@ -516,9 +533,16 @@ export default function App() {
     setBusy(true);
     try {
       const order = await api.placeOrder(confId, hvConfirmed);
+      const placedOrders =
+        order.restaurant_orders && order.restaurant_orders.length > 0
+          ? order.restaurant_orders
+          : [order];
       setOrders((prev) => {
-        const exists = prev.some((o) => o.id === order.id);
-        return exists ? prev.map((o) => (o.id === order.id ? order : o)) : [order, ...prev];
+        const byId = new Map(prev.map((o) => [o.id, o]));
+        for (const o of placedOrders) byId.set(o.id, o);
+        const freshIds = new Set(placedOrders.map((o) => o.id));
+        const rest = prev.filter((o) => !freshIds.has(o.id)).map((o) => byId.get(o.id)!);
+        return [...placedOrders, ...rest];
       });
       setPreview(null);
       setPendingConfId(null);
@@ -526,24 +550,13 @@ export default function App() {
       // Clear local cart state immediately (place_order atomically empties the cart — saves 1 HTTP call!)
       ++cartReqSeqRef.current;
       setCartError(null);
-      setCart((prev) =>
-        prev
-          ? {
-              ...prev,
-              restaurant: null,
-              items: [],
-              item_count: 0,
-              subtotal: 0,
-              delivery_fee: 0,
-              tax: 0,
-              total_amount: 0,
-              eta: null,
-              requires_high_value_confirm: false,
-              within_user_budget: true,
-            }
-          : prev
+      setCart((prev) => (prev ? makeEmptyCart(prev) : prev));
+      showToast(
+        'ok',
+        placedOrders.length > 1
+          ? `Checkout ${order.checkout_id || order.id} placed (${placedOrders.length} restaurant orders)!`
+          : `Order ${order.id} placed!`
       );
-      showToast('ok', `Order ${order.id} placed!`);
       setView('orders');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -668,6 +681,7 @@ export default function App() {
               )
             );
             setStreamingStatus(null);
+            voice.speak(res.reply);
           }
         }
       );
@@ -756,6 +770,55 @@ export default function App() {
     );
   }
 
+  if (!user && groupInviteToken) {
+    return (
+      <div className="min-h-screen bg-[#F7F9F4] text-[#30362F] flex flex-col">
+        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#DCEFD0]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <BrandLogo size={34} />
+              <div>
+                <div className="font-display font-semibold text-sm text-[#30362F]">Twiggy Genie</div>
+                <div className="text-[11px] text-[#75B64A]">Shared Group Order</div>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                setGroupInviteToken(null);
+                window.history.replaceState({}, '', '/');
+              }}
+              className="px-4 py-2 rounded-full bg-[#E9F2E3] text-[#355C36] text-xs font-medium"
+            >
+              Sign in to full app
+            </button>
+          </div>
+        </header>
+        {toast && (
+          <div
+            className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl border shadow-lift text-xs font-medium flex items-center gap-2.5 max-w-sm ${
+              toast.kind === 'ok'
+                ? 'bg-white border-[#C9E1BA] text-[#355C36]'
+                : 'bg-[#FDF1EE] border-[#ECC3B9] text-[#A44636]'
+            }`}
+          >
+            <span>{toast.msg}</span>
+          </div>
+        )}
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <GroupOrderPage
+            user={null}
+            activeInviteToken={groupInviteToken}
+            onSelectGroupToken={(t) => {
+              setGroupInviteToken(t);
+              if (!t) window.history.replaceState({}, '', '/');
+            }}
+            onToast={showToast}
+          />
+        </main>
+      </div>
+    );
+  }
+
   if (!user) {
     return <AuthModal onAuthenticated={(u) => setUser(u)} />;
   }
@@ -824,6 +887,20 @@ export default function App() {
               className="w-10 h-10 rounded-full hover:bg-[#E9F2E3] text-[#30362F] hover:text-[#355C36] flex items-center justify-center transition"
             >
               <Search className="w-[18px] h-[18px]" />
+            </button>
+
+            {/* Group Orders Pill */}
+            <button
+              onClick={() => navigate('groups')}
+              aria-label="Group orders"
+              className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium transition ${
+                view === 'groups'
+                  ? 'bg-[#355C36] text-white'
+                  : 'bg-[#F7F9F4] border border-[#E9EDE5] text-[#355C36] hover:bg-[#E9F2E3]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 text-[#75B64A]" />
+              <span>Group</span>
             </button>
 
             {/* Talk to Genie Pill */}
@@ -972,6 +1049,12 @@ export default function App() {
                 className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
               >
                 <Package className="w-4 h-4 text-[#75B64A]" /> Orders
+              </button>
+              <button
+                onClick={() => navigate('groups')}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
+              >
+                <Users className="w-4 h-4 text-[#75B64A]" /> Group Order
               </button>
               <button
                 onClick={() => navigate('profile')}
@@ -1190,22 +1273,109 @@ export default function App() {
                   ))}
                 </div>
 
+                {/* Voice transcription review bar (editable before sending — never auto-places!) */}
+                {(voice.listening || voice.transcript || voice.voiceError) && (
+                  <div className="px-4 py-2.5 border-t border-[#DCEFD0] bg-[#E9F2E3]/70 space-y-2 text-xs">
+                    {voice.listening && (
+                      <div className="flex items-center justify-between text-[#355C36] font-medium">
+                        <span className="inline-flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#A44636] animate-pulse" />
+                          Listening ({voice.locale === 'hi-IN' ? 'Hindi' : 'English / Hinglish'})…
+                        </span>
+                        <button type="button" onClick={voice.stopListening} className="underline">
+                          Stop
+                        </button>
+                      </div>
+                    )}
+                    {voice.voiceError && <div className="text-[#A44636]">{voice.voiceError}</div>}
+                    {voice.transcript && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          value={voice.transcript}
+                          onChange={(e) => voice.setTranscript(e.target.value)}
+                          aria-label="Edit voice transcription"
+                          className="flex-1 min-w-[180px] px-3 py-1.5 rounded-full bg-white border border-[#C9E1BA] text-xs text-[#30362F] outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const txt = voice.transcript.trim();
+                            voice.clearTranscript();
+                            if (txt) sendChat(txt);
+                          }}
+                          className="px-3.5 py-1.5 rounded-full bg-[#355C36] text-white font-medium"
+                        >
+                          Send
+                        </button>
+                        <button
+                          type="button"
+                          onClick={voice.clearTranscript}
+                          className="px-2.5 py-1.5 rounded-full bg-white border border-[#E9EDE5] text-[#858B80]"
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     sendChat();
                   }}
-                  className="p-3.5 border-t border-[#E9EDE5] bg-white flex gap-2"
+                  className="p-3.5 border-t border-[#E9EDE5] bg-white flex items-center gap-2"
                 >
+                  <button
+                    type="button"
+                    onClick={() => (voice.listening ? voice.stopListening() : voice.startListening())}
+                    title={
+                      voice.sttSupported
+                        ? voice.listening
+                          ? 'Stop recording'
+                          : 'Voice order (English / Hinglish / Hindi)'
+                        : 'Voice recognition unavailable in this browser'
+                    }
+                    aria-label={voice.listening ? 'Stop voice recording' : 'Start voice recording'}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition border ${
+                      voice.listening
+                        ? 'bg-[#FDF1EE] border-[#E0A99C] text-[#A44636]'
+                        : 'bg-[#F7F9F4] border-[#E9EDE5] text-[#355C36] hover:bg-[#E9F2E3]'
+                    }`}
+                  >
+                    {voice.listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => voice.setLocale(voice.locale === 'en-IN' ? 'hi-IN' : 'en-IN')}
+                    title="Switch voice language (English/Hinglish vs Hindi)"
+                    className="hidden sm:inline-flex px-2.5 h-10 items-center rounded-full bg-[#F7F9F4] border border-[#E9EDE5] text-[10px] font-semibold text-[#355C36] shrink-0"
+                  >
+                    {voice.locale === 'hi-IN' ? 'हिं' : 'EN/HI'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={voice.toggleTts}
+                    title={voice.ttsEnabled ? 'Mute spoken responses' : 'Read Genie responses aloud'}
+                    aria-label={voice.ttsEnabled ? 'Mute spoken responses' : 'Enable spoken responses'}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition border ${
+                      voice.ttsEnabled
+                        ? 'bg-[#DCEFD0] border-[#75B64A] text-[#355C36]'
+                        : 'bg-[#F7F9F4] border-[#E9EDE5] text-[#858B80] hover:text-[#355C36]'
+                    }`}
+                  >
+                    {voice.ttsEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                  </button>
                   <input
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Ask Genie to find safe food, preview an order, or track an order…"
-                    className="flex-1 px-4 py-2.5 rounded-full bg-[#F7F9F4] border border-[#E9EDE5] text-[#30362F] text-sm focus:bg-white focus:border-[#75B64A] outline-none"
+                    placeholder="Ask Genie in English, Hinglish, or Hindi…"
+                    className="flex-1 min-w-0 px-4 py-2.5 rounded-full bg-[#F7F9F4] border border-[#E9EDE5] text-[#30362F] text-sm focus:bg-white focus:border-[#75B64A] outline-none"
                   />
                   <button
                     disabled={busy || !chatInput.trim()}
-                    className="px-5 py-2.5 rounded-full bg-[#355C36] hover:bg-[#75B64A] text-white font-medium text-xs flex items-center gap-1.5 transition disabled:opacity-50"
+                    className="px-4 sm:px-5 py-2.5 rounded-full bg-[#355C36] hover:bg-[#75B64A] text-white font-medium text-xs flex items-center gap-1.5 transition disabled:opacity-50 shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" /> Send
                   </button>
@@ -1249,6 +1419,25 @@ export default function App() {
             sseConnected={sseConnected}
             busy={busy}
             onCancelOrder={handleCancelOrder}
+          />
+        )}
+
+        {view === 'groups' && (
+          <GroupOrderPage
+            user={user}
+            activeInviteToken={groupInviteToken}
+            onSelectGroupToken={setGroupInviteToken}
+            onOrderPlaced={(newOrders) => {
+              setOrders((prev) => {
+                const seen = new Set(prev.map((o) => o.id));
+                return [...newOrders.filter((o) => !seen.has(o.id)), ...prev];
+              });
+              setGroupInviteToken(null);
+              window.history.replaceState({}, '', '/');
+              setView('orders');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onToast={showToast}
           />
         )}
 
