@@ -25,7 +25,12 @@ from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
 from app.config import get_settings
-from app.database import AsyncSessionLocal
+from app.database import (
+    AsyncSessionLocal,
+    DB_UNAVAILABLE_CODE,
+    DB_UNAVAILABLE_MESSAGE,
+    is_db_unavailable_error,
+)
 from app.security import decode_access_token
 from app.services import commerce
 from app.services.commerce import CommerceError
@@ -66,6 +71,14 @@ def _error_payload(code: str, message: str, details: Optional[dict[str, Any]] = 
 
 def _ok_payload(data: dict[str, Any]) -> str:
     return json.dumps({"ok": True, "data": data}, ensure_ascii=False)
+
+
+def _handle_tool_exception(tool_name: str, exc: Exception) -> str:
+    if is_db_unavailable_error(exc):
+        logger.error("%s database unavailable (%s)", tool_name, type(exc).__name__)
+        return _error_payload(DB_UNAVAILABLE_CODE, DB_UNAVAILABLE_MESSAGE)
+    logger.exception("%s error", tool_name)
+    return _error_payload("INTERNAL_ERROR", "An internal error occurred while executing the tool.")
 
 
 @mcp.tool(
@@ -111,8 +124,7 @@ async def tool_search_restaurants(
     except CommerceError as exc:
         return _error_payload(exc.code, exc.message)
     except Exception as exc:
-        logger.exception("search_restaurants error")
-        return _error_payload("INTERNAL_ERROR", str(exc))
+        return _handle_tool_exception("search_restaurants", exc)
 
 
 @mcp.tool(
@@ -150,8 +162,7 @@ async def tool_get_menu(
     except CommerceError as exc:
         return _error_payload(exc.code, exc.message)
     except Exception as exc:
-        logger.exception("get_menu error")
-        return _error_payload("INTERNAL_ERROR", str(exc))
+        return _handle_tool_exception("get_menu", exc)
 
 
 @mcp.tool(
@@ -186,8 +197,7 @@ async def tool_add_to_cart(
     except CommerceError as exc:
         return _error_payload(exc.code, exc.message, exc.details)
     except Exception as exc:
-        logger.exception("add_to_cart error")
-        return _error_payload("INTERNAL_ERROR", str(exc))
+        return _handle_tool_exception("add_to_cart", exc)
 
 
 @mcp.tool(
@@ -203,8 +213,7 @@ async def tool_view_cart() -> str:
     except CommerceError as exc:
         return _error_payload(exc.code, exc.message)
     except Exception as exc:
-        logger.exception("view_cart error")
-        return _error_payload("INTERNAL_ERROR", str(exc))
+        return _handle_tool_exception("view_cart", exc)
 
 
 @mcp.tool(
@@ -238,8 +247,7 @@ async def tool_preview_order(
     except CommerceError as exc:
         return _error_payload(exc.code, exc.message, exc.details)
     except Exception as exc:
-        logger.exception("preview_order error")
-        return _error_payload("INTERNAL_ERROR", str(exc))
+        return _handle_tool_exception("preview_order", exc)
 
 
 @mcp.tool(
@@ -264,8 +272,7 @@ async def tool_place_order(confirmation_id: str, high_value_confirmed: bool = Fa
     except CommerceError as exc:
         return _error_payload(exc.code, exc.message)
     except Exception as exc:
-        logger.exception("place_order error")
-        return _error_payload("INTERNAL_ERROR", str(exc))
+        return _handle_tool_exception("place_order", exc)
 
 
 @mcp.tool(
@@ -281,8 +288,7 @@ async def tool_track_order(order_id: str) -> str:
     except CommerceError as exc:
         return _error_payload(exc.code, exc.message)
     except Exception as exc:
-        logger.exception("track_order error")
-        return _error_payload("INTERNAL_ERROR", str(exc))
+        return _handle_tool_exception("track_order", exc)
 
 
 @mcp.tool(
@@ -298,8 +304,7 @@ async def tool_cancel_order(order_id: str, reason: str = "User requested cancell
     except CommerceError as exc:
         return _error_payload(exc.code, exc.message)
     except Exception as exc:
-        logger.exception("cancel_order error")
-        return _error_payload("INTERNAL_ERROR", str(exc))
+        return _handle_tool_exception("cancel_order", exc)
 
 
 # Registry of tool handlers for direct internal dispatch fallback and unit tests
@@ -391,7 +396,8 @@ async def mcp_rpc_call(request: Request) -> JSONResponse:
     if not user_id:
         return JSONResponse({"error": "Unauthenticated"}, status_code=401)
     result = await invoke_tool_as_user(user_id, str(tool_name), dict(arguments))
-    return JSONResponse(result)
+    status_code = 503 if (not result.get("ok") and ((result.get("error") or {}).get("code") == DB_UNAVAILABLE_CODE)) else 200
+    return JSONResponse(result, status_code=status_code)
 
 
 def create_mcp_asgi_app() -> Starlette:

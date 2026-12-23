@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import json
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import delete
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -18,8 +19,10 @@ from app.agent.context_compactor import compact_tool_result_for_llm
 from app.agent.gemini_agent import compute_backoff_seconds, parse_retry_after_seconds
 from app.database import AsyncSessionLocal
 from app.main import app
-from app.models import Dish, Restaurant, User
+from app.models import Address, Dish, Restaurant, User, UserProfile
+from app.security import hash_password
 from app.services import commerce
+from app.services.eta import CITY_CENTERS
 
 
 @pytest_asyncio.fixture(loop_scope="session")
@@ -50,23 +53,72 @@ async def _mint_eval(client: AsyncClient, email: str, diet="veg", allergens=None
 # =========================================================================
 @pytest.mark.asyncio(loop_scope="session")
 async def test_context_compaction_reduces_size_and_preserves_safety_fields():
+    user_id = str(uuid.uuid4())
+    email = f"pytest_compact_{uuid.uuid4().hex[:8]}@twiggygenie.eval"
+    lat, lng = CITY_CENTERS["Bengaluru"]
+
     async with AsyncSessionLocal() as db:
-        u = (await db.execute(select(User).limit(1))).scalar_one()
-        sr = await commerce.search_restaurants(db, u.id, city="Bengaluru", diet="veg", exclude_allergens=["peanut"], limit=12)
-        gm = await commerce.get_menu(db, u.id, restaurant_id="R001")
+        try:
+            db.add(
+                User(
+                    id=user_id,
+                    email=email,
+                    full_name="Compaction Test User",
+                    password_hash=hash_password("pw"),
+                    is_eval=True,
+                )
+            )
+            await db.flush()
+            db.add(
+                UserProfile(
+                    user_id=user_id,
+                    diet="veg",
+                    allergens=["peanut"],
+                    default_budget=500,
+                    preferred_city="Bengaluru",
+                )
+            )
+            db.add(
+                Address(
+                    user_id=user_id,
+                    label="Test Home",
+                    line1="MG Road, Bengaluru",
+                    city="Bengaluru",
+                    lat=lat,
+                    lng=lng,
+                    is_default=True,
+                )
+            )
+            await db.commit()
+
+            sr = await commerce.search_restaurants(
+                db, user_id, city="Bengaluru", diet="veg", exclude_allergens=["peanut"], limit=12
+            )
+            gm = await commerce.get_menu(db, user_id, restaurant_id="R001")
+        finally:
+            await db.execute(delete(User).where(User.id == user_id))
+            await db.commit()
 
     sr_raw = json.dumps({"ok": True, "data": sr})
     sr_cmp = json.dumps(compact_tool_result_for_llm("search_restaurants", {"ok": True, "data": sr}))
     assert len(sr_cmp) < len(sr_raw) * 0.30, f"Expected >70% reduction on search_restaurants: {len(sr_raw)} -> {len(sr_cmp)}"
     sr_parsed = json.loads(sr_cmp)["data"]
-    assert all("id" in r and "open" in r and "min_est_total" in r for r in sr_parsed["restaurants"])
+    assert sr_parsed["restaurants"], "Expected at least one matching Bengaluru restaurant"
+    assert all(
+        "id" in r and "open" in r and "min_est_total" in r and "safe_dishes" in r
+        for r in sr_parsed["restaurants"]
+    )
 
     gm_raw = json.dumps({"ok": True, "data": gm})
     gm_cmp = json.dumps(compact_tool_result_for_llm("get_menu", {"ok": True, "data": gm}))
     assert len(gm_cmp) < len(gm_raw) * 0.35, f"Expected >65% reduction on get_menu: {len(gm_raw)} -> {len(gm_cmp)}"
     gm_parsed = json.loads(gm_cmp)["data"]
     assert gm_parsed["r_id"] == "R001"
-    assert all("id" in d and "veg" in d and "jain" in d and "safe" in d and "est_total" in d for d in gm_parsed["dishes"])
+    assert gm_parsed["dishes"], "Expected dishes for R001"
+    assert all(
+        "id" in d and "veg" in d and "jain" in d and "safe" in d and "est_total" in d
+        for d in gm_parsed["dishes"]
+    )
 
 
 # =========================================================================

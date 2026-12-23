@@ -6,11 +6,14 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import agent, auth, cart, catalog, eval as eval_api, orders, profile
 from app.config import get_settings
+from app.database import DB_UNAVAILABLE_CODE, DB_UNAVAILABLE_MESSAGE, is_db_unavailable_error
 from app.services.simulator import simulator_loop
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
@@ -49,6 +52,44 @@ app = FastAPI(
     description="Authenticated food-ordering commerce backend powering Twiggy Genie and its remote MCP server.",
     lifespan=lifespan,
 )
+
+
+def _db_unavailable_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": {
+                "code": DB_UNAVAILABLE_CODE,
+                "message": DB_UNAVAILABLE_MESSAGE,
+            }
+        },
+    )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def sqlalchemy_exception_handler(_request: Request, exc: SQLAlchemyError):
+    if is_db_unavailable_error(exc):
+        logging.getLogger("twiggy.db").error("Database unavailable (%s)", type(exc).__name__)
+        return _db_unavailable_response()
+    raise exc
+
+
+@app.exception_handler(OSError)
+async def os_exception_handler(_request: Request, exc: OSError):
+    if is_db_unavailable_error(exc):
+        logging.getLogger("twiggy.db").error("Database connectivity error (%s)", type(exc).__name__)
+        return _db_unavailable_response()
+    raise exc
+
+
+@app.exception_handler(Exception)
+async def fallback_db_exception_handler(_request: Request, exc: Exception):
+    # Catches asyncpg connection errors raised outside SQLAlchemy wrappers without
+    # masking unrelated programming errors.
+    if is_db_unavailable_error(exc):
+        logging.getLogger("twiggy.db").error("Database outage (%s)", type(exc).__name__)
+        return _db_unavailable_response()
+    raise exc
 
 app.add_middleware(
     CORSMiddleware,

@@ -8,7 +8,7 @@
     "actual": "/mcp=401, /tools/call={401}",
     "evidence": "BearerAuthMiddleware",
     "severity": "Critical",
-    "execution_time_ms": 12.1,
+    "execution_time_ms": 18.88,
     "failure_detail": null
   },
   {
@@ -20,7 +20,7 @@
     "actual": "server=Twiggy Genie MCP Server, proto=2025-11-25",
     "evidence": "Streamable HTTP /mcp",
     "severity": "Critical",
-    "execution_time_ms": 6.68,
+    "execution_time_ms": 7.78,
     "failure_detail": null
   },
   {
@@ -32,7 +32,7 @@
     "actual": "count=8, no_uid=True, names=['search_restaurants', 'get_menu', 'add_to_cart', 'view_cart', 'preview_order', 'place_order', 'track_order', 'cancel_order']",
     "evidence": "schema verified",
     "severity": "Critical",
-    "execution_time_ms": 7.81,
+    "execution_time_ms": 14.22,
     "failure_detail": null
   },
   {
@@ -44,7 +44,7 @@
     "actual": "count=3, first=R001",
     "evidence": "mcp-streamable-http",
     "severity": "High",
-    "execution_time_ms": 103.57,
+    "execution_time_ms": 32.47,
     "failure_detail": null
   },
   {
@@ -56,7 +56,7 @@
     "actual": "dishes=18, picked=D0009",
     "evidence": "rest=R001",
     "severity": "High",
-    "execution_time_ms": 17.4,
+    "execution_time_ms": 22.29,
     "failure_detail": null
   },
   {
@@ -68,7 +68,7 @@
     "actual": "ok=True, qty=1",
     "evidence": "dish=D0009",
     "severity": "High",
-    "execution_time_ms": 41.5,
+    "execution_time_ms": 44.47,
     "failure_detail": null
   },
   {
@@ -80,7 +80,7 @@
     "actual": "total=304",
     "evidence": "mcp-streamable-http",
     "severity": "High",
-    "execution_time_ms": 14.97,
+    "execution_time_ms": 24.26,
     "failure_detail": null
   },
   {
@@ -89,10 +89,10 @@
     "test": "preview_order via external MCP",
     "status": "PASS",
     "expected": "ok=True with conf_* ID",
-    "actual": "conf=conf_nQntV5tD-3K8lIDB4rU4DDF6",
+    "actual": "conf=conf_zkrrWmdCu_VpmJAqGdAH3oOH",
     "evidence": "mcp-streamable-http",
     "severity": "Critical",
-    "execution_time_ms": 19.89,
+    "execution_time_ms": 27.49,
     "failure_detail": null
   },
   {
@@ -104,7 +104,7 @@
     "actual": "resp={\"ok\": false, \"error\": {\"code\": \"CONFIRMATION_REQUIRED\", \"message\": \"A valid confirmation_id issued by preview_order is ",
     "evidence": "mcp-streamable-http",
     "severity": "Critical",
-    "execution_time_ms": 6.72,
+    "execution_time_ms": 11.52,
     "failure_detail": null
   },
   {
@@ -114,9 +114,9 @@
     "status": "PASS",
     "expected": "ok=True, status=PLACED",
     "actual": "status=PLACED",
-    "evidence": "order=ORD-18591C40",
+    "evidence": "order=ORD-33499D39",
     "severity": "High",
-    "execution_time_ms": 13.03,
+    "execution_time_ms": 15.41,
     "failure_detail": null
   },
   {
@@ -126,9 +126,9 @@
     "status": "PASS",
     "expected": "First CANCELLED, second rejected",
     "actual": "c1=CANCELLED, c2_ok=False (ORDER_NOT_CANCELLABLE)",
-    "evidence": "order=ORD-18591C40",
+    "evidence": "order=ORD-33499D39",
     "severity": "High",
-    "execution_time_ms": 29.02,
+    "execution_time_ms": 41.57,
     "failure_detail": null
   },
   {
@@ -140,7 +140,7 @@
     "actual": "tested=7, sample=[('search_restaurants', True, 'Error executing tool search_restaurants:'), ('get_menu', True, 'Error executing tool get_menu: 1 validat'), ('add_to_cart', True, 'Error executing tool add_to_cart: 2 vali')]",
     "evidence": "MCP schema validation",
     "severity": "High",
-    "execution_time_ms": 27.21,
+    "execution_time_ms": 53.02,
     "failure_detail": null
   },
   {
@@ -152,7 +152,7 @@
     "actual": "isError=True, text=Unknown tool: does_not_exist_tool",
     "evidence": "mcp-streamable-http",
     "severity": "Medium",
-    "execution_time_ms": 3.79,
+    "execution_time_ms": 15.94,
     "failure_detail": null
   },
   {
@@ -164,7 +164,7 @@
     "actual": "re-init OK: 2025-11-25",
     "evidence": "stateless_http=True",
     "severity": "Low",
-    "execution_time_ms": 3.53,
+    "execution_time_ms": 9.26,
     "failure_detail": null
   },
   {
@@ -176,7 +176,7 @@
     "actual": "db_orders=1",
     "evidence": "atomic transaction",
     "severity": "High",
-    "execution_time_ms": 111.26,
+    "execution_time_ms": 183.9,
     "failure_detail": null
   },
   {
@@ -188,7 +188,7 @@
     "actual": "A=Bengaluru, B=Mumbai",
     "evidence": "ContextVar per request",
     "severity": "Critical",
-    "execution_time_ms": 110.37,
+    "execution_time_ms": 204.1,
     "failure_detail": null
   }
 ]

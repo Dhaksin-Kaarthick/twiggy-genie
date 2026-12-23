@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.agent.gemini_agent import GeminiProviderError
 from app.agent.genie import run_genie_turn
-from app.database import AsyncSessionLocal, get_db
+from app.database import AsyncSessionLocal, DB_UNAVAILABLE_CODE, DB_UNAVAILABLE_MESSAGE, get_db, is_db_unavailable_error
 from app.models import Conversation, User
 from app.schemas import AgentChatRequest
 from app.security import bearer_scheme, get_current_user
@@ -98,12 +98,20 @@ async def agent_chat_stream(
                 "retryable": exc.retryable,
             })
         except Exception as exc:
-            await queue.put({
-                "type": "error",
-                "code": "AGENT_ERROR",
-                "message": str(exc)[:220],
-                "retryable": False,
-            })
+            if is_db_unavailable_error(exc):
+                await queue.put({
+                    "type": "error",
+                    "code": DB_UNAVAILABLE_CODE,
+                    "message": DB_UNAVAILABLE_MESSAGE,
+                    "retryable": True,
+                })
+            else:
+                await queue.put({
+                    "type": "error",
+                    "code": "AGENT_ERROR",
+                    "message": "An unexpected error occurred while processing your request.",
+                    "retryable": False,
+                })
         finally:
             await queue.put(None)
 

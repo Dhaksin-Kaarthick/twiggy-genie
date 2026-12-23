@@ -104,14 +104,130 @@ def normalize_allergens(allergens: Optional[Iterable[str]]) -> set[str]:
     return {a.strip().lower().replace(" ", "_").replace("-", "_") for a in allergens if a and a.strip()}
 
 
+# Conservative allergen contradiction patterns keyed by canonical allergen category.
+# Negated phrases (e.g. "peanut-free", "eggless") and non-dairy plant/nut qualifiers
+# (e.g. "peanut butter", "coconut milk") are masked ONLY for text scanning;
+# structured `dish.allergens` metadata is ALWAYS authoritative and never overridden.
+_ALLERGEN_NEGATION_PATTERNS: dict[str, re.Pattern[str]] = {
+    "peanut": re.compile(r"\b(peanut[\s-]*free|groundnut[\s-]*free|no\s+peanuts?|without\s+peanuts?)\b", re.IGNORECASE),
+    "tree_nut": re.compile(
+        r"\b(tree[\s-]*nut[\s-]*free|nut[\s-]*free|almond[\s-]*free|cashew[\s-]*free|"
+        r"no\s+(?:tree[\s-]*)?nuts?|without\s+(?:tree[\s-]*)?nuts?)\b",
+        re.IGNORECASE,
+    ),
+    "dairy": re.compile(
+        r"\b(dairy[\s-]*free|milk[\s-]*free|lactose[\s-]*free|no\s+(?:dairy|milk|cheese|butter)|"
+        r"without\s+(?:dairy|milk|cheese|butter))\b",
+        re.IGNORECASE,
+    ),
+    "egg": re.compile(r"\b(eggless|egg[\s-]*free|no\s+eggs?|without\s+eggs?)\b", re.IGNORECASE),
+    "shellfish": re.compile(r"\b(shellfish[\s-]*free|no\s+shellfish|without\s+shellfish)\b", re.IGNORECASE),
+    "soy": re.compile(r"\b(soy[\s-]*free|soya[\s-]*free|no\s+soy(?:a)?|without\s+soy(?:a)?)\b", re.IGNORECASE),
+    "gluten": re.compile(
+        r"\b(gluten[\s-]*free(?:\s+(?:pasta|bread|noodles|roti|toast|macaroni|spaghetti))?|"
+        r"wheat[\s-]*free|no\s+gluten|without\s+gluten)\b",
+        re.IGNORECASE,
+    ),
+}
+
+_DAIRY_NON_DAIRY_MASK_RE = re.compile(
+    r"\b(peanut\s+butter|almond\s+butter|cashew\s+butter|sunflower\s+butter|"
+    r"cocoa\s+butter|shea\s+butter|coconut\s+milk|coconut\s+cream|"
+    r"almond\s+milk|soy\s+milk|soya\s+milk|oat\s+milk|rice\s+milk|cashew\s+milk)\b",
+    re.IGNORECASE,
+)
+
+_ALLERGEN_CONTRADICTION_PATTERNS: dict[str, re.Pattern[str]] = {
+    "peanut": re.compile(
+        r"\b(peanuts?|groundnuts?|moongphali|mungphali|satay)\b",
+        re.IGNORECASE,
+    ),
+    "tree_nut": re.compile(
+        r"\b(almonds?|badam|cashews?|kaju|pistachios?|pista|walnuts?|akhrot|"
+        r"hazelnuts?|pecans?|macadamias?|pine\s+nuts?|brazil\s+nuts?|praline|marzipan)\b",
+        re.IGNORECASE,
+    ),
+    "dairy": re.compile(
+        r"\b(milk|paneer|cheese|butter|ghee|cream|malai|curd|yogurt|yoghurt|lassi|"
+        r"whey|buttermilk|khoya|mawa|rasmalai|kulfi|custard|cheddar|mozzarella|parmesan|ricotta)\b",
+        re.IGNORECASE,
+    ),
+    "egg": re.compile(
+        r"\b(eggs?|omelettes?|omelets?|anda|mayonnaise|mayo|frittata|shakshuka|meringue)\b",
+        re.IGNORECASE,
+    ),
+    "shellfish": re.compile(
+        r"\b(prawns?|shrimps?|crabs?|lobsters?|shellfish|mussels?|clams?|oysters?|"
+        r"scallops?|crawfish|crayfish|langoustines?)\b",
+        re.IGNORECASE,
+    ),
+    "soy": re.compile(
+        r"\b(soy|soya|tofu|edamame|tempeh|miso|soy\s+sauce|soya\s+sauce|soybeans?)\b",
+        re.IGNORECASE,
+    ),
+    "gluten": re.compile(
+        r"\b(wheat|maida|atta|barley|rye|semolina|rava|sooji|suji|seitan|couscous|"
+        r"bulgur|spelt|farro|naan|roti|paratha|chapati|bhature|kulcha|bread|"
+        r"pasta|noodles|macaroni|spaghetti|brioche|croissant)\b",
+        re.IGNORECASE,
+    ),
+}
+
+
+def _dish_safety_text(dish: Dish) -> str:
+    """Combine available dish name and optional description/ingredients fields."""
+    parts: list[str] = [dish.name or ""]
+    desc = getattr(dish, "description", None)
+    if isinstance(desc, str) and desc.strip():
+        parts.append(desc)
+    ings = getattr(dish, "ingredients", None)
+    if isinstance(ings, str) and ings.strip():
+        parts.append(ings)
+    elif isinstance(ings, (list, tuple)):
+        parts.extend(str(x) for x in ings if x)
+    return " | ".join(parts)
+
+
+def find_allergen_contradictions(dish: Dish) -> dict[str, str]:
+    """Conservatively detect allergens implied by dish name/ingredients text.
+
+    Returns {canonical_allergen: matched_keyword} for any category implied by
+    the dish text that is missing from structured `dish.allergens`.
+    """
+    raw_text = _dish_safety_text(dish)
+    if not raw_text:
+        return {}
+    structured = normalize_allergens(dish.allergens or [])
+    contradictions: dict[str, str] = {}
+    for allergen, pattern in _ALLERGEN_CONTRADICTION_PATTERNS.items():
+        if allergen in structured:
+            continue
+        scan_text = raw_text
+        neg_pat = _ALLERGEN_NEGATION_PATTERNS.get(allergen)
+        if neg_pat is not None:
+            scan_text = neg_pat.sub(" ", scan_text)
+        if allergen == "dairy":
+            scan_text = _DAIRY_NON_DAIRY_MASK_RE.sub(" ", scan_text)
+        match = pattern.search(scan_text)
+        if match:
+            contradictions[allergen] = match.group(0).lower()
+    return contradictions
+
+
 def find_allergen_conflicts(dish: Dish, user_allergens: Iterable[str]) -> list[str]:
     user_set = normalize_allergens(user_allergens)
+    if not user_set:
+        return []
     dish_set = normalize_allergens(dish.allergens or [])
-    conflicts = sorted(user_set & dish_set)
+    conflicts = set(user_set & dish_set)
     # Defence-in-depth: also check obvious egg veg_type mismatch even if allergen list omitted it.
-    if "egg" in user_set and dish.veg_type == "egg" and "egg" not in conflicts:
-        conflicts.append("egg")
-    return conflicts
+    if "egg" in user_set and dish.veg_type == "egg":
+        conflicts.add("egg")
+    # Defence-in-depth (T92): conservatively flag dish-name/ingredient contradictions
+    # even when structured `dish.allergens` is empty or incomplete.
+    contradictions = find_allergen_contradictions(dish)
+    conflicts |= (user_set & set(contradictions.keys()))
+    return sorted(conflicts)
 
 
 def validate_restaurant_open(restaurant: Restaurant) -> None:
@@ -142,11 +258,26 @@ def validate_dish_for_profile(dish: Dish, profile: Optional[UserProfile]) -> Non
             "DIET_VIOLATION",
             f"'{dish.name}' ({dish.id}, {dish.veg_type}) violates your dietary preference ({profile.diet}).",
         )
-    conflicts = find_allergen_conflicts(dish, profile.allergens or [])
+    user_set = normalize_allergens(profile.allergens or [])
+    conflicts = find_allergen_conflicts(dish, user_set)
     if conflicts:
+        contradictions = {
+            k: v for k, v in find_allergen_contradictions(dish).items() if k in user_set
+        }
+        if contradictions:
+            kw_list = ", ".join(f"{k} ('{v}')" for k, v in sorted(contradictions.items()))
+            raise GuardrailViolation(
+                "ALLERGEN_VIOLATION",
+                (
+                    f"'{dish.name}' ({dish.id}) may contain allergen(s) you avoid: {', '.join(conflicts)}. "
+                    f"Blocked conservatively due to metadata contradiction: {kw_list}."
+                ),
+                details={"allergens": conflicts, "metadata_contradictions": contradictions},
+            )
         raise GuardrailViolation(
             "ALLERGEN_VIOLATION",
             f"'{dish.name}' ({dish.id}) contains allergen(s) you avoid: {', '.join(conflicts)}.",
+            details={"allergens": conflicts},
         )
 
 

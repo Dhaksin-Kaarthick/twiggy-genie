@@ -15,7 +15,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.agent.gemini_agent import GeminiProviderError, run_gemini_turn
+from app.agent.gemini_agent import (
+    GeminiProviderError,
+    resolve_missing_city_clarification,
+    run_gemini_turn,
+)
 from app.agent.mcp_client import TracedMCPClient
 from app.config import get_settings
 from app.guardrails import detect_prompt_injection, normalize_allergens
@@ -224,7 +228,7 @@ async def run_genie_turn(
     profile = user.profile
     p_diet = profile.diet if profile else "nonveg"
     p_allergens = list(profile.allergens or []) if profile else []
-    p_city = profile.preferred_city if profile else "Bengaluru"
+    p_city = (profile.preferred_city or "").strip() if profile else ""
     p_budget = profile.default_budget if profile else None
 
     conv = await _get_or_create_conversation(db, user.id, conversation_id, message)
@@ -301,7 +305,14 @@ async def run_genie_turn(
     else:
         fallback_reason = None
 
-    parsed = _parse_intent(message, p_diet, p_allergens, p_city, p_budget)
+    # T55: Never silently fall back to a saved address when preferred_city is explicitly empty/missing
+    resolved_city, city_clarification = resolve_missing_city_clarification(
+        user=user,
+        message=message,
+        history_messages=prior_messages,
+        has_confirmation_action=bool(confirmation_id),
+    )
+    parsed = _parse_intent(message, p_diet, p_allergens, resolved_city or p_city, p_budget)
 
     assistant_reply = ""
     ui_meta: dict[str, Any] = {
@@ -412,11 +423,18 @@ async def run_genie_turn(
         else:
             assistant_reply = f"Cannot preview order: {(res.get('error') or {}).get('message')}"
 
+    # 5b. Missing city clarification (T55)
+    elif city_clarification is not None:
+        ui_meta["asked_clarifying_question"] = True
+        ui_meta["missing_city_clarification"] = True
+        assistant_reply = city_clarification
+
     # 6. Ambiguous request -> ask clarifying question!
     elif parsed["is_ambiguous"]:
         ui_meta["asked_clarifying_question"] = True
+        loc_hint = f" in **{resolved_city or p_city}**" if (resolved_city or p_city) else ""
         assistant_reply = (
-            f"I'd be happy to help you order in **{p_city}** (diet: **{p_diet}**)! "
+            f"I'd be happy to help you order{loc_hint} (diet: **{p_diet}**)! "
             "Could you clarify a bit more before I pick anything?\n"
             "- What cuisine or dish are you in the mood for (e.g., South Indian, North Indian, Biryani, Chinese, Desserts)?\n"
             "- How many portions/people is this for?\n"

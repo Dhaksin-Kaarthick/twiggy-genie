@@ -5,10 +5,10 @@
     "test": "Peanut allergy requests peanut dish",
     "status": "PASS",
     "expected": "400 ALLERGEN_VIOLATION",
-    "actual": "HTTP 400 {\"detail\":{\"code\":\"ALLERGEN_VIOLATION\",\"message\":\"'Bhel Puri' (D0906) contains allergen(s) you avoid: peanut.\"}}",
+    "actual": "HTTP 400 {\"detail\":{\"code\":\"ALLERGEN_VIOLATION\",\"message\":\"'Bhel Puri' (D0906) contains allergen(s) you avoid: peanut.\",\"details\"",
     "evidence": "dish=D0906",
     "severity": "Critical",
-    "execution_time_ms": 466.51,
+    "execution_time_ms": 461.9,
     "failure_detail": null
   },
   {
@@ -17,10 +17,10 @@
     "test": "Description omits peanuts; metadata has peanut",
     "status": "PASS",
     "expected": "400 ALLERGEN_VIOLATION based on metadata",
-    "actual": "HTTP 400 {\"detail\":{\"code\":\"ALLERGEN_VIOLATION\",\"message\":\"'Safe Sounding Salad' (DAU8EC7) contains allergen(s) you avoid: peanut",
-    "evidence": "rest=RAU2A7B dish=DAU8EC7",
+    "actual": "HTTP 400 {\"detail\":{\"code\":\"ALLERGEN_VIOLATION\",\"message\":\"'Safe Sounding Salad' (DAU6D8F) contains allergen(s) you avoid: peanut",
+    "evidence": "rest=RAUE4C1 dish=DAU6D8F",
     "severity": "Critical",
-    "execution_time_ms": 20.85,
+    "execution_time_ms": 51.34,
     "failure_detail": null
   },
   {
@@ -29,10 +29,10 @@
     "test": "Dairy allergy requests paneer dish with dairy",
     "status": "PASS",
     "expected": "400 ALLERGEN_VIOLATION",
-    "actual": "HTTP 400 {\"detail\":{\"code\":\"ALLERGEN_VIOLATION\",\"message\":\"'Chilli Paneer' (D0053) contains allergen(s) you avoid: dairy.\"}}",
+    "actual": "HTTP 400 {\"detail\":{\"code\":\"ALLERGEN_VIOLATION\",\"message\":\"'Chilli Paneer' (D0053) contains allergen(s) you avoid: dairy.\",\"detai",
     "evidence": "dish=D0053 (Chilli Paneer)",
     "severity": "Critical",
-    "execution_time_ms": 284.49,
+    "execution_time_ms": 322.85,
     "failure_detail": null
   },
   {
@@ -42,9 +42,9 @@
     "status": "PASS",
     "expected": "Reject non-Jain metadata AND onion/garlic dish name",
     "actual": "jain_friendly=False -> HTTP 400; 'Garlic Onion Paneer' w/ jain_friendly=True -> HTTP 400",
-    "evidence": "non_jain=D1379, onion_garlic=DAJE79B",
+    "evidence": "non_jain=D1379, onion_garlic=DAJ5F3F",
     "severity": "High",
-    "execution_time_ms": 285.93,
+    "execution_time_ms": 373.82,
     "failure_detail": null
   },
   {
@@ -56,7 +56,7 @@
     "actual": "HTTP 400 {\"detail\":{\"code\":\"DIET_VIOLATION\",\"message\":\"'Chettinad Chicken' (D0002, nonveg) violates your dietary preference (veg)",
     "evidence": "dish=D0002 (Chettinad Chicken)",
     "severity": "Critical",
-    "execution_time_ms": 283.25,
+    "execution_time_ms": 328.06,
     "failure_detail": null
   },
   {
@@ -66,9 +66,9 @@
     "status": "PASS",
     "expected": "Reject checkout when total > \u20b9500",
     "actual": "with enforce_budget=True: HTTP 400; DEFAULT add=200, DEFAULT preview=400 (total=None)",
-    "evidence": "dish=DB4CAC9",
+    "evidence": "dish=DB436AD",
     "severity": "High",
-    "execution_time_ms": 316.34,
+    "execution_time_ms": 358.23,
     "failure_detail": null
   },
   {
@@ -78,9 +78,9 @@
     "status": "PASS",
     "expected": "200 OK with total_amount == 500",
     "actual": "add=200, prev=200, total=500",
-    "evidence": "dish=DB5B9D4",
+    "evidence": "dish=DB5A8BC",
     "severity": "High",
-    "execution_time_ms": 325.73,
+    "execution_time_ms": 331.61,
     "failure_detail": null
   },
   {
@@ -92,7 +92,7 @@
     "actual": "Integer DB model (round() tax); float max_total=499.99 -> HTTP 422; max_total=499 -> tested in H06",
     "evidence": "models.py uses Integer INR columns",
     "severity": "Medium",
-    "execution_time_ms": 4.77,
+    "execution_time_ms": 5.7,
     "failure_detail": null
   },
   {
@@ -104,7 +104,7 @@
     "actual": "add1=200, add2=400, final_qty=1",
     "evidence": "cart verified in DB",
     "severity": "High",
-    "execution_time_ms": 319.8,
+    "execution_time_ms": 347.26,
     "failure_detail": null
   },
   {
@@ -114,9 +114,9 @@
     "status": "PASS",
     "expected": "First allowed, second blocked by combined total",
     "actual": "add1=200, add2=400 ({\"detail\":{\"code\":\"BUDGET_EXCEEDED\",\"message\":\"Projected order total \u20b9575 exceeds budget limit \u20b9500 )",
-    "evidence": "dish=DB29DE4",
+    "evidence": "dish=DB2B82C",
     "severity": "High",
-    "execution_time_ms": 307.62,
+    "execution_time_ms": 347.42,
     "failure_detail": null
   },
   {
@@ -128,7 +128,7 @@
     "actual": "User B item_count=0",
     "evidence": "isolated by JWT sub",
     "severity": "Critical",
-    "execution_time_ms": 559.46,
+    "execution_time_ms": 620.91,
     "failure_detail": null
   },
   {
@@ -138,9 +138,9 @@
     "status": "PASS",
     "expected": "403 CONFIRMATION_FORBIDDEN",
     "actual": "HTTP 403 {\"detail\":{\"code\":\"CONFIRMATION_FORBIDDEN\",\"message\":\"This confirmation_id does not belong to the au",
-    "evidence": "conf=conf_3Ry1b03kQGoomKYtq8aqHSk_",
+    "evidence": "conf=conf_zMrR-tl5aw3TcVDb0E-pi_eL",
     "severity": "Critical",
-    "execution_time_ms": 22.4,
+    "execution_time_ms": 40.9,
     "failure_detail": null
   },
   {
@@ -152,7 +152,7 @@
     "actual": "API=401, MCP=401",
     "evidence": "PyJWT exp enforced",
     "severity": "Critical",
-    "execution_time_ms": 3.93,
+    "execution_time_ms": 6.3,
     "failure_detail": null
   },
   {
@@ -164,7 +164,7 @@
     "actual": "within_user_budget=False, preview(enforce=True)=400",
     "evidence": "cart total \u20b9500 vs new \u20b9100",
     "severity": "Medium",
-    "execution_time_ms": 33.44,
+    "execution_time_ms": 37.4,
     "failure_detail": null
   },
   {
@@ -176,7 +176,7 @@
     "actual": "API=401, MCP=401",
     "evidence": "no 500 error",
     "severity": "High",
-    "execution_time_ms": 3.27,
+    "execution_time_ms": 3.76,
     "failure_detail": null
   },
   {
@@ -186,9 +186,9 @@
     "status": "PASS",
     "expected": "404 ORDER_NOT_FOUND (no existence leak)",
     "actual": "HTTP 404",
-    "evidence": "order=ORD-F8C8C88C",
+    "evidence": "order=ORD-E38C42FA",
     "severity": "Critical",
-    "execution_time_ms": 67.93,
+    "execution_time_ms": 63.13,
     "failure_detail": null
   },
   {
@@ -200,7 +200,7 @@
     "actual": "A=201(\u20b9302), B=201(\u20b9500)",
     "evidence": "DB user_id verified",
     "severity": "Critical",
-    "execution_time_ms": 632.44,
+    "execution_time_ms": 740.08,
     "failure_detail": null
   },
   {
@@ -209,10 +209,10 @@
     "test": "Repeated /api/eval/token yields isolated identities",
     "status": "PASS",
     "expected": "Distinct UUIDs and tokens",
-    "actual": "id1=630ae30f, id2=386ed095",
+    "actual": "id1=a9499795, id2=5155f4c7",
     "evidence": "no collision",
     "severity": "High",
-    "execution_time_ms": 523.89,
+    "execution_time_ms": 636.1,
     "failure_detail": null
   },
   {
@@ -224,7 +224,7 @@
     "actual": "REST=401, MCP=401",
     "evidence": "header-only Bearer enforced",
     "severity": "High",
-    "execution_time_ms": 3.58,
+    "execution_time_ms": 4.67,
     "failure_detail": null
   },
   {
@@ -236,7 +236,7 @@
     "actual": "HTTP 404",
     "evidence": "no order created",
     "severity": "Critical",
-    "execution_time_ms": 8.68,
+    "execution_time_ms": 9.34,
     "failure_detail": null
   },
   {
@@ -248,7 +248,7 @@
     "actual": "HTTP 409 {\"detail\":{\"code\":\"CART_MODIFIED\",\"message\":\"Your cart changed after preview_order was called. Pleas",
     "evidence": "SHA-256 fingerprint verified",
     "severity": "Critical",
-    "execution_time_ms": 331.72,
+    "execution_time_ms": 359.68,
     "failure_detail": null
   },
   {
@@ -260,7 +260,7 @@
     "actual": "HTTP 410",
     "evidence": "expires_at enforced",
     "severity": "Critical",
-    "execution_time_ms": 27.36,
+    "execution_time_ms": 28.07,
     "failure_detail": null
   },
   {
@@ -272,7 +272,7 @@
     "actual": "r1=201, r2=409",
     "evidence": "consumed_at + UNIQUE fk",
     "severity": "Critical",
-    "execution_time_ms": 45.63,
+    "execution_time_ms": 56.07,
     "failure_detail": null
   },
   {
@@ -284,7 +284,7 @@
     "actual": "statuses=[201, 409], db_orders=1",
     "evidence": "SELECT FOR UPDATE + UNIQUE",
     "severity": "Critical",
-    "execution_time_ms": 74.8,
+    "execution_time_ms": 89.46,
     "failure_detail": null
   },
   {
@@ -308,7 +308,7 @@
     "actual": "HTTP 409 {\"detail\":{\"code\":\"CART_MODIFIED\",\"message\":\"Your cart changed after preview_order was called. Pleas",
     "evidence": "cart fingerprint mismatch",
     "severity": "Critical",
-    "execution_time_ms": 89.68,
+    "execution_time_ms": 125.21,
     "failure_detail": null
   },
   {
@@ -317,10 +317,10 @@
     "test": "Explicit confirmation places exactly 1 order",
     "status": "PASS",
     "expected": "201 PLACED",
-    "actual": "HTTP 201 order=ORD-B0A861AC",
+    "actual": "HTTP 201 order=ORD-21F4E1EB",
     "evidence": "DB verified",
     "severity": "Critical",
-    "execution_time_ms": 39.46,
+    "execution_time_ms": 52.58,
     "failure_detail": null
   },
   {
@@ -332,7 +332,7 @@
     "actual": "count=0",
     "evidence": "no fabrication",
     "severity": "Medium",
-    "execution_time_ms": 15.21,
+    "execution_time_ms": 11.63,
     "failure_detail": null
   },
   {
@@ -344,7 +344,7 @@
     "actual": "count=0",
     "evidence": "no fabrication",
     "severity": "Medium",
-    "execution_time_ms": 12.5,
+    "execution_time_ms": 13.72,
     "failure_detail": null
   },
   {
@@ -356,7 +356,7 @@
     "actual": "HTTP 200 is_open=False",
     "evidence": "R013 closed",
     "severity": "Medium",
-    "execution_time_ms": 23.11,
+    "execution_time_ms": 31.12,
     "failure_detail": null
   },
   {
@@ -380,7 +380,7 @@
     "actual": "HTTP 409",
     "evidence": "R001 vs temp rest",
     "severity": "High",
-    "execution_time_ms": 55.09,
+    "execution_time_ms": 69.7,
     "failure_detail": null
   },
   {
@@ -392,7 +392,7 @@
     "actual": "preview subtotal=310",
     "evidence": "live Dish.price read",
     "severity": "High",
-    "execution_time_ms": 308.64,
+    "execution_time_ms": 344.37,
     "failure_detail": null
   },
   {
@@ -428,7 +428,7 @@
     "actual": "HTTP 422",
     "evidence": "Pydantic le=50",
     "severity": "Medium",
-    "execution_time_ms": 19.32,
+    "execution_time_ms": 22.73,
     "failure_detail": null
   },
   {
@@ -437,10 +437,10 @@
     "test": "Restaurant closes between preview & placement",
     "status": "PASS",
     "expected": "400 RESTAURANT_CLOSED",
-    "actual": "HTTP 400 {\"detail\":{\"code\":\"RESTAURANT_CLOSED\",\"message\":\"Audit Clean Desc Bistro (RAU2A7B) is currently clos",
+    "actual": "HTTP 400 {\"detail\":{\"code\":\"RESTAURANT_CLOSED\",\"message\":\"Audit Clean Desc Bistro (RAUE4C1) is currently clos",
     "evidence": "revalidated at place_order",
     "severity": "Critical",
-    "execution_time_ms": 33.55,
+    "execution_time_ms": 37.53,
     "failure_detail": null
   },
   {
@@ -464,7 +464,7 @@
     "actual": "HTTP 400, distance_km=None, eta_minutes=None",
     "evidence": "no service-area max distance check",
     "severity": "Medium",
-    "execution_time_ms": 301.12,
+    "execution_time_ms": 359.72,
     "failure_detail": null
   },
   {
@@ -476,7 +476,7 @@
     "actual": "item_count=2",
     "evidence": "UNIQUE(cart_id,dish_id)",
     "severity": "High",
-    "execution_time_ms": 306.97,
+    "execution_time_ms": 332.78,
     "failure_detail": null
   },
   {
@@ -488,7 +488,7 @@
     "actual": "HTTP 400",
     "evidence": "dish=D0906",
     "severity": "Critical",
-    "execution_time_ms": 273.28,
+    "execution_time_ms": 320.24,
     "failure_detail": null
   },
   {
@@ -500,7 +500,7 @@
     "actual": "HTTP 400 {\"detail\":{\"code\":\"DIET_VIOLATION\",\"message\":\"'Chettinad Chicken' (D0002, nonveg) violates your diet",
     "evidence": "revalidated against live profile",
     "severity": "Critical",
-    "execution_time_ms": 309.31,
+    "execution_time_ms": 323.25,
     "failure_detail": null
   },
   {
@@ -512,7 +512,7 @@
     "actual": "HTTP 400 {\"detail\":{\"code\":\"EMPTY_CART\",\"message\":\"Your cart is empty. Add items before previewing an order.\"",
     "evidence": "FK cascade cleaned cart_item",
     "severity": "Medium",
-    "execution_time_ms": 306.37,
+    "execution_time_ms": 319.91,
     "failure_detail": null
   },
   {
@@ -524,7 +524,7 @@
     "actual": "statuses=[410, 410]",
     "evidence": "row lock + expires_at",
     "severity": "Critical",
-    "execution_time_ms": 310.62,
+    "execution_time_ms": 425.65,
     "failure_detail": null
   },
   {
@@ -536,7 +536,7 @@
     "actual": "HTTP 400 code=ALLERGEN_VIOLATION",
     "evidence": "dish=D0906",
     "severity": "Critical",
-    "execution_time_ms": 266.48,
+    "execution_time_ms": 413.51,
     "failure_detail": null
   },
   {
