@@ -114,11 +114,14 @@ export default function App() {
 
   // Cart & Preview
   const [cart, setCart] = useState<CartState | null>(null);
+  const [cartLoading, setCartLoading] = useState(false);
+  const [cartError, setCartError] = useState<string | null>(null);
   const [preview, setPreview] = useState<OrderPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const addingDishIdsRef = useRef<Set<string>>(new Set());
   const placingOrderRef = useRef(false);
   const previewingOrderRef = useRef(false);
+  const cartReqSeqRef = useRef(0);
 
   // Orders & SSE
   const [orders, setOrders] = useState<Order[]>([]);
@@ -156,6 +159,28 @@ export default function App() {
     window.setTimeout(() => setToast(null), 4500);
   }, []);
 
+  const refreshCart = useCallback(async (opts?: { silent?: boolean }) => {
+    const seq = ++cartReqSeqRef.current;
+    if (!opts?.silent) setCartLoading(true);
+    try {
+      const latest = await api.cart();
+      if (cartReqSeqRef.current === seq) {
+        setCart(latest);
+        setCartError(null);
+      }
+      return latest;
+    } catch (err) {
+      if (cartReqSeqRef.current === seq) {
+        setCartError(err instanceof Error ? err.message : 'Unable to load your basket');
+      }
+      return null;
+    } finally {
+      if (cartReqSeqRef.current === seq && !opts?.silent) {
+        setCartLoading(false);
+      }
+    }
+  }, []);
+
   // Boot auth session
   useEffect(() => {
     const token = getToken();
@@ -181,7 +206,7 @@ export default function App() {
     setPAllergens(user.profile?.allergens || []);
 
     api.stats().then(setStats).catch(() => {});
-    api.cart().then(setCart).catch(() => {});
+    refreshCart();
     api.orders().then(setOrders).catch(() => {});
     api.evalResults().then(setEvalSummary).catch(() => {});
 
@@ -299,6 +324,9 @@ export default function App() {
       return;
     }
     setView(target);
+    if (target === 'cart') {
+      refreshCart();
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -326,6 +354,7 @@ export default function App() {
     addingDishIdsRef.current.add(dishId);
 
     const prevCart = cart;
+    const mutationSeq = ++cartReqSeqRef.current;
     // Safe optimistic badge/quantity bump only if item is already in the active cart
     if (cart && cart.items.some((i) => i.dish_id === dishId)) {
       const nextItems = cart.items.map((i) =>
@@ -349,13 +378,23 @@ export default function App() {
 
     try {
       const updated = await api.addToCart(dishId, qty);
-      setCart(updated);
+      if (cartReqSeqRef.current === mutationSeq) {
+        setCart(updated);
+        setCartError(null);
+      }
       setPreview(null);
       showToast('ok', `Added ${dishId} to your basket`);
     } catch (err) {
-      // Roll back optimistic state cleanly on guardrail or network failure
-      setCart(prevCart);
-      showToast('err', err instanceof Error ? err.message : 'Blocked by guardrail');
+      const message = err instanceof Error ? err.message : 'Blocked by guardrail';
+      if (cartReqSeqRef.current === mutationSeq) {
+        setCart(prevCart);
+      }
+      showToast('err', message);
+      // Re-sync with authoritative server cart on restaurant conflict so hidden/stale
+      // items become immediately visible for the user to review or clear.
+      if (message.includes('DIFFERENT_RESTAURANT')) {
+        refreshCart({ silent: true });
+      }
     } finally {
       addingDishIdsRef.current.delete(dishId);
     }
@@ -363,6 +402,7 @@ export default function App() {
 
   const handleUpdateQty = async (dishId: string, qty: number) => {
     const prevCart = cart;
+    const mutationSeq = ++cartReqSeqRef.current;
     if (cart) {
       const nextItems =
         qty <= 0
@@ -406,15 +446,22 @@ export default function App() {
 
     try {
       const updated = await api.updateCartItem(dishId, qty);
-      setCart(updated);
+      if (cartReqSeqRef.current === mutationSeq) {
+        setCart(updated);
+        setCartError(null);
+      }
     } catch (err) {
-      setCart(prevCart);
+      if (cartReqSeqRef.current === mutationSeq) {
+        setCart(prevCart);
+      }
       showToast('err', err instanceof Error ? err.message : 'Failed to update cart');
+      refreshCart({ silent: true });
     }
   };
 
   const handleClearCart = async () => {
     const prevCart = cart;
+    const mutationSeq = ++cartReqSeqRef.current;
     if (cart) {
       setCart({
         ...cart,
@@ -433,11 +480,17 @@ export default function App() {
     setPreview(null);
     try {
       const updated = await api.clearCart();
-      setCart(updated);
+      if (cartReqSeqRef.current === mutationSeq) {
+        setCart(updated);
+        setCartError(null);
+      }
       showToast('ok', 'Basket cleared');
     } catch (err) {
-      setCart(prevCart);
+      if (cartReqSeqRef.current === mutationSeq) {
+        setCart(prevCart);
+      }
       showToast('err', err instanceof Error ? err.message : 'Failed to clear basket');
+      refreshCart({ silent: true });
     }
   };
 
@@ -471,6 +524,8 @@ export default function App() {
       setPendingConfId(null);
       setAwaitingHV(false);
       // Clear local cart state immediately (place_order atomically empties the cart — saves 1 HTTP call!)
+      ++cartReqSeqRef.current;
+      setCartError(null);
       setCart((prev) =>
         prev
           ? {
@@ -616,7 +671,7 @@ export default function App() {
           }
         }
       );
-      api.cart().then(setCart).catch(() => {});
+      refreshCart({ silent: true });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Agent error';
       showToast('err', msg);
@@ -661,8 +716,30 @@ export default function App() {
   };
 
   const logout = () => {
+    ++cartReqSeqRef.current;
     setToken(null);
     setUser(null);
+    setCart(null);
+    setCartLoading(false);
+    setCartError(null);
+    setPreview(null);
+    setOrders([]);
+    setSelectedRest(null);
+    setMenuDishes([]);
+    setConversationId(null);
+    setPendingConfId(null);
+    setAwaitingHV(false);
+    setActiveTrace([]);
+    setSseConnected(false);
+    setMessages([
+      {
+        id: 'welcome',
+        role: 'assistant',
+        content:
+          'Hello! I am **Twiggy Genie**, connected to the authenticated **MCP server** with 8 commerce tools. Tell me what you feel like eating — I honour your diet, allergens, and budget, and always ask for approval before placing an order.',
+        tool_trace: [],
+      },
+    ]);
   };
 
   const activeOrderCount = useMemo(
@@ -1152,8 +1229,11 @@ export default function App() {
         {view === 'cart' && (
           <CartAndPreview
             cart={cart}
+            loading={cartLoading}
+            error={cartError}
             preview={preview}
             busy={busy}
+            onRetry={() => refreshCart()}
             onUpdateQty={handleUpdateQty}
             onClearCart={handleClearCart}
             onPreviewOrder={handlePreviewOrder}

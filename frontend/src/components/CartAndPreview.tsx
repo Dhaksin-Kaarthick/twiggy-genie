@@ -16,8 +16,11 @@ import DishImage from './DishImage';
 
 interface Props {
   cart: CartState | null;
+  loading?: boolean;
+  error?: string | null;
   preview: OrderPreview | null;
   busy: boolean;
+  onRetry?: () => void;
   onUpdateQty: (dishId: string, qty: number) => void;
   onClearCart: () => void;
   onPreviewOrder: () => void;
@@ -28,8 +31,11 @@ interface Props {
 
 export default function CartAndPreview({
   cart,
+  loading = false,
+  error = null,
   preview,
   busy,
+  onRetry,
   onUpdateQty,
   onClearCart,
   onPreviewOrder,
@@ -37,7 +43,8 @@ export default function CartAndPreview({
   onCancelPreview,
   onBrowseRestaurants,
 }: Props) {
-  const isEmpty = !cart || cart.items.length === 0;
+  const isUnloaded = cart === null;
+  const isEmpty = cart !== null && cart.items.length === 0;
 
   return (
     <div className="space-y-8">
@@ -65,14 +72,14 @@ export default function CartAndPreview({
               </div>
               <div>
                 <h2 className="font-display text-lg font-medium text-[#30362F]">Live Cart</h2>
-                {!isEmpty && (
+                {!isUnloaded && !isEmpty && (
                   <p className="text-xs text-[#858B80]">
                     {cart.item_count} item{cart.item_count === 1 ? '' : 's'} from {cart.restaurant?.name}
                   </p>
                 )}
               </div>
             </div>
-            {!isEmpty && (
+            {!isUnloaded && !isEmpty && (
               <button
                 onClick={onClearCart}
                 disabled={busy}
@@ -83,7 +90,53 @@ export default function CartAndPreview({
             )}
           </div>
 
-          {isEmpty ? (
+          {error && !isUnloaded && (
+            <div className="mb-4 flex items-center justify-between gap-3 text-xs bg-[#FDF1EE] border border-[#ECC3B9] text-[#A44636] rounded-2xl px-4 py-3">
+              <span className="inline-flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                Could not refresh basket: {error}
+              </span>
+              {onRetry && (
+                <button
+                  onClick={onRetry}
+                  disabled={loading}
+                  className="font-semibold underline shrink-0"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+
+          {isUnloaded && loading ? (
+            <div className="py-14 text-center">
+              <div className="w-12 h-12 mx-auto rounded-full bg-[#E9F2E3] border-2 border-[#75B64A]/30 border-t-[#355C36] animate-spin mb-4" />
+              <h3 className="font-display text-base font-medium text-[#30362F]">Loading your basket…</h3>
+              <p className="text-xs text-[#858B80] mt-1">Fetching your latest cart from the server.</p>
+            </div>
+          ) : isUnloaded && error ? (
+            <div className="py-12 px-4 text-center rounded-2xl bg-[#FDF1EE] border border-[#ECC3B9]">
+              <div className="w-14 h-14 mx-auto rounded-full bg-white text-[#A44636] flex items-center justify-center mb-3">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <h3 className="font-display text-lg font-medium text-[#30362F]">Unable to load your basket</h3>
+              <p className="text-xs text-[#A44636] mt-1.5 max-w-sm mx-auto">{error}</p>
+              {onRetry && (
+                <button
+                  onClick={onRetry}
+                  disabled={loading}
+                  className="mt-5 inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#355C36] hover:bg-[#2B4B2C] text-white text-sm font-medium transition shadow-card"
+                >
+                  Retry loading basket
+                </button>
+              )}
+            </div>
+          ) : isUnloaded ? (
+            <div className="py-14 text-center">
+              <div className="w-12 h-12 mx-auto rounded-full bg-[#E9F2E3] border-2 border-[#75B64A]/30 border-t-[#355C36] animate-spin mb-4" />
+              <h3 className="font-display text-base font-medium text-[#30362F]">Syncing your basket…</h3>
+            </div>
+          ) : isEmpty ? (
             <div className="py-14 text-center">
               <div className="w-16 h-16 mx-auto rounded-full bg-[#E9F2E3] text-[#75B64A] flex items-center justify-center mb-4">
                 <ShoppingBag className="w-7 h-7" />

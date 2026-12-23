@@ -696,7 +696,9 @@ async def clear_cart(
     preloaded_user: Optional[User] = None,
 ) -> dict[str, Any]:
     _, profile, default_addr = await get_user_with_context(db, user_id, preloaded_user=preloaded_user)
-    cart = await get_or_create_cart(db, user_id, lock=False, create_if_missing=False)
+    # Lock the cart row so concurrent add_to_cart and clear_cart cannot leave
+    # restaurant_id inconsistent with cart_items.
+    cart = await get_or_create_cart(db, user_id, lock=True, create_if_missing=False)
     if cart is None:
         return _serialize_cart_data("", None, [], user_id, profile, default_addr)
     await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
