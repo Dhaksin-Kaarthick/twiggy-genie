@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     MCP_HOST: str = "0.0.0.0"
     MCP_PORT: int = 8001
     MCP_SERVER_URL: str = "http://127.0.0.1:8001/mcp"
+    # Bare hostnames (no scheme) allowed in the HTTP Host header by MCP DNS-rebinding protection.
+    MCP_ALLOWED_HOSTS: str = "127.0.0.1:*,localhost:*,[::1]:*,twiggy-genie-5nsi.onrender.com"
+    # Full origins (with scheme) allowed in the HTTP Origin header by MCP DNS-rebinding protection.
+    MCP_ALLOWED_ORIGINS: str = (
+        "http://127.0.0.1:*,http://localhost:*,http://[::1]:*,"
+        "https://twiggy-genie-5nsi.onrender.com,https://twiggy-genie-gamma-ten.vercel.app"
+    )
     API_BASE_URL: str = "http://127.0.0.1:8000"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
@@ -79,6 +86,14 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> List[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def mcp_allowed_hosts_list(self) -> List[str]:
+        return list(dict.fromkeys(h.strip() for h in self.MCP_ALLOWED_HOSTS.split(",") if h.strip()))
+
+    @property
+    def mcp_allowed_origins_list(self) -> List[str]:
+        return list(dict.fromkeys(o.strip() for o in self.MCP_ALLOWED_ORIGINS.split(",") if o.strip()))
 
     @property
     def active_llm_provider(self) -> str:
