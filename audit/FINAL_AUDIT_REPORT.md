@@ -16,17 +16,21 @@ See [`final_adversarial_eval/`](final_adversarial_eval/):
 - [test_results.json](final_adversarial_eval/test_results.json) — Machine-readable evaluation output.
 - [run_evaluation.py](final_adversarial_eval/run_evaluation.py) — Reproducible zero-Gemini evaluation harness.
 
-## Final UI Screenshots (`screenshots/`)
+## Current UI Screenshots (`../docs/screenshots/`)
 
-- [final_desktop_budget_reject.png](screenshots/final_desktop_budget_reject.png) — Desktop budget rejection state.
-- [final_desktop_orders.png](screenshots/final_desktop_orders.png) — Desktop live order tracking.
-- [final_mobile_cart.png](screenshots/final_mobile_cart.png) — Mobile cart layout.
+The three legacy dark-UI screenshots previously in `audit/screenshots/` (`final_desktop_budget_reject.png`, `final_desktop_orders.png`, `final_mobile_cart.png`) were visually inspected and removed because they showed the superseded dark-navy/orange UI (including a clipped mobile navbar). Current redesigned UI screenshots live in `docs/screenshots/`:
+
+- [redesign_01_home_desktop.png](../docs/screenshots/redesign_01_home_desktop.png) — Current organic desktop homepage.
+- [redesign_04_cart_preview.png](../docs/screenshots/redesign_04_cart_preview.png) — Current basket & confirmation security gate.
+- [redesign_08_orders_desktop.png](../docs/screenshots/redesign_08_orders_desktop.png) — Current live order tracking.
+- [redesign_09_genie_ai_desktop.png](../docs/screenshots/redesign_09_genie_ai_desktop.png) — Current Genie AI chat & live MCP tool trace.
+- [redesign_05_home_mobile.png](../docs/screenshots/redesign_05_home_mobile.png) — Current mobile responsive layout.
 
 ## Retained Unique Evidence Logs (`test_logs/`)
 
-These four historical JSON logs contain unique evidence not duplicated in `final_adversarial_eval/`:
+These four JSON logs are preserved because each contains unique evidence not duplicated in `final_adversarial_eval/`:
 
 - [layer3_gemini_results.json](test_logs/layer3_gemini_results.json) — Historical Dec 22 live Gemini adversarial log (`14/14 PASS`; cannot be re-run while API quota is exhausted).
 - [phase1_outstanding.json](test_logs/phase1_outstanding.json) — Fresh DB (`T81`), empty DB (`T88`), clean venv (`T87`), reproducibility (`T90`), and restaurant-identity mapping (`T98`) evidence.
-- [phase2_frontend.json](test_logs/phase2_frontend.json) — Headless Chrome CDP desktop/mobile E2E verification (`12/12 PASS`) backing the retained screenshots.
-- [redesign_verification.json](test_logs/redesign_verification.json) — Frontend redesign verification output (referenced by `docs/verify_redesign.py`).
+- [phase2_frontend.json](test_logs/phase2_frontend.json) — Preserved historical pre-redesign headless Chrome E2E log (`12/12 PASS`, uniquely documenting UI `BUDGET_EXCEEDED` toast & blocked-item toast checks).
+- [redesign_verification.json](test_logs/redesign_verification.json) — Current redesigned UI verification output (`14/14 PASS`; actively written by `docs/verify_redesign.py`).
