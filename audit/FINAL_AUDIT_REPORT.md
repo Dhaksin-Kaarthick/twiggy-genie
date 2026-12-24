@@ -18,19 +18,21 @@ See [`final_adversarial_eval/`](final_adversarial_eval/):
 
 ## Current UI Screenshots (`../docs/screenshots/`)
 
-The three legacy dark-UI screenshots previously in `audit/screenshots/` (`final_desktop_budget_reject.png`, `final_desktop_orders.png`, `final_mobile_cart.png`) were visually inspected and removed because they showed the superseded dark-navy/orange UI (including a clipped mobile navbar). Current redesigned UI screenshots live in `docs/screenshots/`:
+Legacy dark-UI (`audit/screenshots/`) and intermediate redesign (`redesign_*.png`) captures have been removed. Fresh screenshots of the latest shipped UI live in `docs/screenshots/`:
 
-- [redesign_01_home_desktop.png](../docs/screenshots/redesign_01_home_desktop.png) — Current organic desktop homepage.
-- [redesign_04_cart_preview.png](../docs/screenshots/redesign_04_cart_preview.png) — Current basket & confirmation security gate.
-- [redesign_08_orders_desktop.png](../docs/screenshots/redesign_08_orders_desktop.png) — Current live order tracking.
-- [redesign_09_genie_ai_desktop.png](../docs/screenshots/redesign_09_genie_ai_desktop.png) — Current Genie AI chat & live MCP tool trace.
-- [redesign_05_home_mobile.png](../docs/screenshots/redesign_05_home_mobile.png) — Current mobile responsive layout.
+- [01-login.png](../docs/screenshots/01-login.png) — Sign-in page (`Lightfall` + glass `ReflectiveCard`).
+- [02-dashboard.png](../docs/screenshots/02-dashboard.png) — Organic desktop homepage (`PillNav`, `StarBorder`, `SpotlightCard`, `PixelMagnetCursor`).
+- [03-genie-ai.png](../docs/screenshots/03-genie-ai.png) — Genie AI chat & live MCP tool execution trace.
+- [04-restaurants.png](../docs/screenshots/04-restaurants.png) — Restaurant discovery & dietary filters.
+- [05-menu.png](../docs/screenshots/05-menu.png) — Restaurant detail banner & safe-menu counts.
+- [06-cart-preview.png](../docs/screenshots/06-cart-preview.png) — Multi-restaurant basket & confirmation security gate.
+- [07-receipt-printer.png](../docs/screenshots/07-receipt-printer.png) — Automatic 80mm thermal receipt printer.
+- [08-order-tracking.png](../docs/screenshots/08-order-tracking.png) — Live SSE order tracking.
+- [09-group-ordering.png](../docs/screenshots/09-group-ordering.png) — Secure group ordering.
 
 ## Retained Unique Evidence Logs (`test_logs/`)
 
-These four JSON logs are preserved because each contains unique evidence not duplicated in `final_adversarial_eval/`:
+These two JSON logs are preserved because each contains unique historical evidence not duplicated in `final_adversarial_eval/`:
 
 - [layer3_gemini_results.json](test_logs/layer3_gemini_results.json) — Historical Dec 22 live Gemini adversarial log (`14/14 PASS`; cannot be re-run while API quota is exhausted).
 - [phase1_outstanding.json](test_logs/phase1_outstanding.json) — Fresh DB (`T81`), empty DB (`T88`), clean venv (`T87`), reproducibility (`T90`), and restaurant-identity mapping (`T98`) evidence.
-- [phase2_frontend.json](test_logs/phase2_frontend.json) — Preserved historical pre-redesign headless Chrome E2E log (`12/12 PASS`, uniquely documenting UI `BUDGET_EXCEEDED` toast & blocked-item toast checks).
-- [redesign_verification.json](test_logs/redesign_verification.json) — Current redesigned UI verification output (`14/14 PASS`; actively written by `docs/verify_redesign.py`).
