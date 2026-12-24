@@ -1031,18 +1031,32 @@ export default function App() {
             </button>
 
             {/* Group Orders Pill */}
-            <button
-              onClick={() => navigate('groups')}
-              aria-label="Group orders"
-              className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium transition ${
-                view === 'groups'
-                  ? 'bg-[#355C36] text-white'
-                  : 'bg-[#F7F9F4] border border-[#E9EDE5] text-[#355C36] hover:bg-[#E9F2E3]'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5 text-[#75B64A]" />
-              <span>Group</span>
-            </button>
+            <div className="hidden md:inline-flex shrink-0">
+              <StarBorder
+                onClick={() => navigate('groups')}
+                aria-label="Group orders"
+                color={view === 'groups' ? '#FFFFFF' : '#18181b'}
+                trailColor={view === 'groups' ? '#DCEFD0' : '#18181b'}
+                backgroundColor={view === 'groups' ? '#355C36' : '#F7F9F4'}
+                textColor={view === 'groups' ? '#FFFFFF' : '#355C36'}
+                borderColor={view === 'groups' ? 'rgba(220, 239, 208, 0.25)' : 'rgba(24, 24, 27, 0.12)'}
+                duration={4}
+                direction="clockwise"
+                stars={1}
+                trailLength={0.3}
+                thickness={1}
+                radius={999}
+                glow={0.6}
+                hover="lap"
+                sparkle={false}
+                clickPulse
+                theme={view === 'groups' ? 'dark' : 'light'}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium"
+              >
+                <Users className={`w-3.5 h-3.5 ${view === 'groups' ? 'text-[#DCEFD0]' : 'text-[#75B64A]'}`} />
+                <span>Group</span>
+              </StarBorder>
+            </div>
 
             {/* Talk to Genie Pill */}
             <div className="hidden sm:inline-flex shrink-0">
@@ -1220,12 +1234,28 @@ export default function App() {
               >
                 <Package className="w-4 h-4 text-[#75B64A]" /> Orders
               </button>
-              <button
+              <StarBorder
                 onClick={() => navigate('groups')}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
+                color="#18181b"
+                trailColor="#18181b"
+                backgroundColor="#F7F9F4"
+                textColor="#30362F"
+                borderColor="rgba(24, 24, 27, 0.12)"
+                duration={4}
+                direction="clockwise"
+                stars={1}
+                trailLength={0.3}
+                thickness={1}
+                radius={12}
+                glow={0.6}
+                hover="lap"
+                sparkle={false}
+                clickPulse
+                theme="light"
+                className="flex items-center justify-start gap-2 px-3 py-2.5 text-sm font-medium w-full"
               >
                 <Users className="w-4 h-4 text-[#75B64A]" /> Group Order
-              </button>
+              </StarBorder>
               <button
                 onClick={() => navigate('profile')}
                 className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
