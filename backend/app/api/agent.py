@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
+from collections import defaultdict, deque
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
@@ -13,12 +15,107 @@ from sqlalchemy.orm import selectinload
 
 from app.agent.gemini_agent import GeminiProviderError
 from app.agent.genie import run_genie_turn
+from app.config import get_settings
 from app.database import AsyncSessionLocal, DB_UNAVAILABLE_CODE, DB_UNAVAILABLE_MESSAGE, get_db, is_db_unavailable_error
 from app.models import Conversation, User
-from app.schemas import AgentChatRequest
+from app.schemas import AgentChatRequest, VoiceTranscribeRequest
 from app.security import bearer_scheme, get_current_user
+from app.services.voice import (
+    VoiceValidationError,
+    decode_and_validate_audio,
+    get_voice_status,
+    max_request_body_bytes,
+    transcribe_audio,
+)
 
 router = APIRouter(prefix="/api", tags=["agent"])
+
+_VOICE_RATE_LIMIT = 20
+_VOICE_RATE_WINDOW_SECONDS = 60.0
+_VOICE_MAX_TRACKED_USERS = 2000
+_voice_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _check_voice_rate_limit(user_id: str) -> None:
+    now = time.monotonic()
+    cutoff = now - _VOICE_RATE_WINDOW_SECONDS
+    if len(_voice_rate_buckets) > _VOICE_MAX_TRACKED_USERS:
+        stale = [uid for uid, q in _voice_rate_buckets.items() if not q or q[-1] < cutoff]
+        for uid in stale:
+            _voice_rate_buckets.pop(uid, None)
+    bucket = _voice_rate_buckets[user_id]
+    while bucket and bucket[0] < cutoff:
+        bucket.popleft()
+    if len(bucket) >= _VOICE_RATE_LIMIT:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "VOICE_RATE_LIMIT",
+                "message": "Too many voice transcription requests. Please wait a moment and try again.",
+                "retryable": True,
+            },
+        )
+    bucket.append(now)
+
+
+@router.get("/agent/voice/status")
+async def voice_status(
+    _current_user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Report whether server-side STT fallback is configured (exposes no secrets)."""
+    return get_voice_status()
+
+
+@router.post("/agent/transcribe")
+async def agent_transcribe(
+    request: Request,
+    payload: VoiceTranscribeRequest,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Transcribe recorded audio for browsers without native Web Speech API.
+
+    Strictly returns text only — never executes tools or places orders.
+    """
+    _check_voice_rate_limit(current_user.id)
+    settings = get_settings()
+    cl_header = request.headers.get("content-length")
+    if cl_header:
+        try:
+            content_length = int(cl_header)
+        except ValueError:
+            content_length = 0
+        if content_length > max_request_body_bytes(settings.VOICE_MAX_AUDIO_BYTES):
+            max_mb = round(settings.VOICE_MAX_AUDIO_BYTES / (1024 * 1024), 1)
+            raise HTTPException(
+                status_code=413,
+                detail={
+                    "code": "AUDIO_TOO_LARGE",
+                    "message": f"Audio request exceeds maximum allowed size ({max_mb} MB).",
+                    "retryable": False,
+                },
+            )
+    try:
+        audio_bytes, norm_mime = decode_and_validate_audio(
+            payload.audio_base64,
+            payload.mime_type,
+            settings.VOICE_MAX_AUDIO_BYTES,
+        )
+        return await transcribe_audio(
+            audio_bytes=audio_bytes,
+            mime_type=norm_mime,
+            language=payload.language,
+            settings=settings,
+        )
+    except VoiceValidationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message, "retryable": False},
+        )
+    except GeminiProviderError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message, "retryable": exc.retryable},
+        )
 
 
 @router.post("/agent/chat")

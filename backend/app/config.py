@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     GEMINI_TIMEOUT_SECONDS: int = 30
     GEMINI_MAX_HISTORY_MESSAGES: int = 16
     GEMINI_ALLOW_FALLBACK_ON_ERROR: bool = False
+    # Server-side speech-to-text fallback (for browsers without Web Speech API, e.g. Firefox)
+    # Reuses GEMINI_API_KEY on the server only; never exposes credentials to the browser.
+    VOICE_TRANSCRIPTION_ENABLED: bool = True
+    VOICE_TRANSCRIPTION_MODEL: str = ""
+    VOICE_MAX_AUDIO_BYTES: int = 5 * 1024 * 1024
+    VOICE_TRANSCRIPTION_TIMEOUT_SECONDS: int = 30
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
     ANTHROPIC_API_KEY: str = ""
@@ -103,6 +109,10 @@ class Settings(BaseSettings):
                 return "gemini"
             return "local"
         return prov
+
+    @property
+    def active_voice_model(self) -> str:
+        return (self.VOICE_TRANSCRIPTION_MODEL or "").strip() or self.GEMINI_MODEL
 
     def validate_llm_config(self) -> list[str]:
         """Validate LLM configuration at startup and return human-readable issues."""

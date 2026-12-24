@@ -166,3 +166,9 @@ class GroupPreviewRequest(BaseModel):
 class GroupPlaceOrderRequest(BaseModel):
     confirmation_id: str = Field(..., min_length=5, max_length=64)
     high_value_confirmed: bool = False
+
+
+class VoiceTranscribeRequest(BaseModel):
+    audio_base64: str = Field(..., min_length=1, max_length=10_000_000)
+    mime_type: str = Field(default="audio/webm", max_length=120)
+    language: Literal["en-IN", "hinglish", "hi-IN"] = "en-IN"

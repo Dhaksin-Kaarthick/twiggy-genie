@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  Loader2,
   LogOut,
   Menu,
   Mic,
@@ -121,7 +122,6 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [groupInviteToken, setGroupInviteToken] = useState<string | null>(() => extractGroupTokenFromPath());
   const [view, setView] = useState<View>(() => (extractGroupTokenFromPath() ? 'groups' : 'home'));
-  const voice = useVoiceOrdering();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [headerSearchOpen, setHeaderSearchOpen] = useState(false);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
@@ -175,6 +175,14 @@ export default function App() {
     },
   ]);
   const [chatInput, setChatInput] = useState('');
+  const chatInputRef = useRef<HTMLInputElement>(null);
+  const voice = useVoiceOrdering({
+    isAuthenticated: Boolean(user),
+    onTranscriptReady: (text) => {
+      setChatInput(text);
+      window.setTimeout(() => chatInputRef.current?.focus(), 0);
+    },
+  });
   const [activeTrace, setActiveTrace] = useState<ToolTraceEntry[]>([]);
   const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
   const [pendingConfId, setPendingConfId] = useState<string | null>(null);
@@ -1273,47 +1281,87 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Voice transcription review bar (editable before sending — never auto-places!) */}
-                {(voice.listening || voice.transcript || voice.voiceError) && (
-                  <div className="px-4 py-2.5 border-t border-[#DCEFD0] bg-[#E9F2E3]/70 space-y-2 text-xs">
+                {/* Voice recording / transcription status & errors (always populates existing input — never auto-places!) */}
+                {(voice.listening || voice.transcribing || voice.fallbackNotice || voice.voiceError || voice.ttsError) && (
+                  <div className="px-4 py-2.5 border-t border-[#DCEFD0] bg-[#E9F2E3]/70 space-y-1.5 text-xs">
                     {voice.listening && (
-                      <div className="flex items-center justify-between text-[#355C36] font-medium">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[#355C36] font-medium">
                         <span className="inline-flex items-center gap-2">
                           <span className="w-2.5 h-2.5 rounded-full bg-[#A44636] animate-pulse" />
-                          Listening ({voice.locale === 'hi-IN' ? 'Hindi' : 'English / Hinglish'})…
+                          {voice.activeMode === 'fallback' ? 'Recording' : 'Listening'} (
+                          {voice.locale === 'hi-IN'
+                            ? 'Hindi'
+                            : voice.locale === 'hinglish'
+                              ? 'Hinglish'
+                              : 'English'}
+                          ) · {`${Math.floor(voice.recordingSeconds / 60)}:${String(voice.recordingSeconds % 60).padStart(2, '0')}`}
                         </span>
-                        <button type="button" onClick={voice.stopListening} className="underline">
-                          Stop
+                        <span className="inline-flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={voice.stopListening}
+                            className="px-2.5 py-0.5 rounded-full bg-[#355C36] text-white text-[11px] hover:bg-[#75B64A] transition"
+                          >
+                            {voice.activeMode === 'fallback' ? 'Stop & Transcribe' : 'Stop'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={voice.cancelListening}
+                            className="underline text-[#858B80] hover:text-[#30362F] text-[11px]"
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      </div>
+                    )}
+                    {voice.listening && voice.activeMode === 'fallback' && !voice.fallbackNotice && (
+                      <div className="text-[11px] text-[#5B6858]">
+                        Browser speech recognition unavailable — audio is transcribed securely on the server when you stop and is not stored.
+                      </div>
+                    )}
+                    {voice.fallbackNotice && (
+                      <div className="text-[11px] text-[#355C36]">
+                        {voice.fallbackNotice}
+                      </div>
+                    )}
+                    {voice.transcribing && (
+                      <div className="flex items-center justify-between text-[#355C36] font-medium">
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Transcribing your voice message…
+                        </span>
+                        <button
+                          type="button"
+                          onClick={voice.cancelListening}
+                          className="underline text-[#858B80] hover:text-[#30362F] text-[11px]"
+                        >
+                          Cancel
                         </button>
                       </div>
                     )}
-                    {voice.voiceError && <div className="text-[#A44636]">{voice.voiceError}</div>}
-                    {voice.transcript && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          value={voice.transcript}
-                          onChange={(e) => voice.setTranscript(e.target.value)}
-                          aria-label="Edit voice transcription"
-                          className="flex-1 min-w-[180px] px-3 py-1.5 rounded-full bg-white border border-[#C9E1BA] text-xs text-[#30362F] outline-none"
-                        />
+                    {voice.voiceError && (
+                      <div className="flex items-start justify-between gap-2 text-[#A44636]">
+                        <span>{voice.voiceError}</span>
                         <button
                           type="button"
-                          disabled={busy}
-                          onClick={() => {
-                            const txt = voice.transcript.trim();
-                            voice.clearTranscript();
-                            if (txt) sendChat(txt);
-                          }}
-                          className="px-3.5 py-1.5 rounded-full bg-[#355C36] text-white font-medium"
+                          onClick={voice.clearError}
+                          aria-label="Dismiss voice error"
+                          className="shrink-0 underline text-[11px]"
                         >
-                          Send
+                          Dismiss
                         </button>
+                      </div>
+                    )}
+                    {voice.ttsError && (
+                      <div className="flex items-start justify-between gap-2 text-[#A44636]">
+                        <span>{voice.ttsError}</span>
                         <button
                           type="button"
-                          onClick={voice.clearTranscript}
-                          className="px-2.5 py-1.5 rounded-full bg-white border border-[#E9EDE5] text-[#858B80]"
+                          onClick={voice.clearError}
+                          aria-label="Dismiss text-to-speech error"
+                          className="shrink-0 underline text-[11px]"
                         >
-                          Discard
+                          Dismiss
                         </button>
                       </div>
                     )}
@@ -1323,41 +1371,61 @@ export default function App() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    if (voice.listening) voice.stopListening();
                     sendChat();
                   }}
                   className="p-3.5 border-t border-[#E9EDE5] bg-white flex items-center gap-2"
                 >
                   <button
                     type="button"
+                    disabled={voice.transcribing}
                     onClick={() => (voice.listening ? voice.stopListening() : voice.startListening())}
                     title={
-                      voice.sttSupported
-                        ? voice.listening
-                          ? 'Stop recording'
-                          : 'Voice order (English / Hinglish / Hindi)'
-                        : 'Voice recognition unavailable in this browser'
+                      voice.listening
+                        ? 'Stop recording'
+                        : voice.sttMode === 'native'
+                          ? 'Voice order (browser speech recognition)'
+                          : voice.sttMode === 'fallback'
+                            ? 'Voice order (mic recording + server transcription)'
+                            : 'Voice input unavailable in this browser'
                     }
                     aria-label={voice.listening ? 'Stop voice recording' : 'Start voice recording'}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition border ${
+                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition border disabled:opacity-50 ${
                       voice.listening
                         ? 'bg-[#FDF1EE] border-[#E0A99C] text-[#A44636]'
                         : 'bg-[#F7F9F4] border-[#E9EDE5] text-[#355C36] hover:bg-[#E9F2E3]'
                     }`}
                   >
-                    {voice.listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                    {voice.transcribing ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : voice.listening ? (
+                      <MicOff className="w-4 h-4" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => voice.setLocale(voice.locale === 'en-IN' ? 'hi-IN' : 'en-IN')}
-                    title="Switch voice language (English/Hinglish vs Hindi)"
-                    className="hidden sm:inline-flex px-2.5 h-10 items-center rounded-full bg-[#F7F9F4] border border-[#E9EDE5] text-[10px] font-semibold text-[#355C36] shrink-0"
+                  <select
+                    value={voice.locale}
+                    onChange={(e) => voice.setLocale(e.target.value as 'en-IN' | 'hinglish' | 'hi-IN')}
+                    aria-label="Voice language"
+                    title="Select voice recognition language"
+                    disabled={voice.listening || voice.transcribing}
+                    className="h-10 px-2 rounded-full bg-[#F7F9F4] border border-[#E9EDE5] text-[10px] font-semibold text-[#355C36] shrink-0 outline-none focus:border-[#75B64A] disabled:opacity-50"
                   >
-                    {voice.locale === 'hi-IN' ? 'हिं' : 'EN/HI'}
-                  </button>
+                    <option value="en-IN">EN</option>
+                    <option value="hinglish">Hinglish</option>
+                    <option value="hi-IN">हिं</option>
+                  </select>
                   <button
                     type="button"
                     onClick={voice.toggleTts}
-                    title={voice.ttsEnabled ? 'Mute spoken responses' : 'Read Genie responses aloud'}
+                    title={
+                      !voice.ttsSupported
+                        ? 'Text-to-speech unavailable in this browser'
+                        : voice.ttsEnabled
+                          ? 'Mute spoken responses'
+                          : 'Read Genie responses aloud'
+                    }
                     aria-label={voice.ttsEnabled ? 'Mute spoken responses' : 'Enable spoken responses'}
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition border ${
                       voice.ttsEnabled
@@ -1368,6 +1436,7 @@ export default function App() {
                     {voice.ttsEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
                   </button>
                   <input
+                    ref={chatInputRef}
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     placeholder="Ask Genie in English, Hinglish, or Hindi…"

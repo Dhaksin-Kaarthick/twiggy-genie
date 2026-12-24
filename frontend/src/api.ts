@@ -145,6 +145,25 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  voiceStatus: () =>
+    request<{
+      enabled: boolean;
+      provider: string | null;
+      max_audio_bytes: number;
+      supported_mime_types: string[];
+      supported_languages: string[];
+      reason: string | null;
+    }>('/api/agent/voice/status'),
+  transcribeAudio: (payload: { audio_base64: string; mime_type: string; language: 'en-IN' | 'hinglish' | 'hi-IN' }) =>
+    request<{
+      transcript: string;
+      language: string;
+      provider: string;
+      empty: boolean;
+    }>('/api/agent/transcribe', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   chatStream: async (
     payload: { message: string; conversation_id?: string | null; confirmation_id?: string | null; high_value_confirmed?: boolean },
     onEvent: (event: Record<string, unknown>) => void
