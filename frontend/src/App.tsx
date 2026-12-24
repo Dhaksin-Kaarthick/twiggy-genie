@@ -28,15 +28,16 @@ import { api, apiUrl, getToken, setToken } from './api';
 import AuthModal from './components/AuthModal';
 import { BrandLogo, LeafAccent } from './components/Botanicals';
 import CartAndPreview from './components/CartAndPreview';
+import ElectricBorder from './components/ElectricBorder';
 import EvalDashboard from './components/EvalDashboard';
 import FluxLines from './components/FluxLines';
 import Footer from './components/Footer';
 import GroupOrderPage from './components/GroupOrderPage';
 import HomePage, { PopularDishItem } from './components/HomePage';
+import LatticeLoader from './components/LatticeLoader';
 import OrderTracker from './components/OrderTracker';
 import RestaurantDetailPage from './components/RestaurantDetailPage';
 import RestaurantsPage from './components/RestaurantsPage';
-import ThoughtLine from './components/ThoughtLine';
 import ToolTracePanel from './components/ToolTracePanel';
 import PromptBar, { PromptBarCommand, PromptBarSource } from './components/PromptBar';
 import VoicePill from './components/VoicePill';
@@ -1323,41 +1324,64 @@ export default function App() {
                         )}
                         {m.role === 'assistant' && busy && activeAssistantId === m.id && (
                           <div className={m.content ? 'mb-2.5 pb-2 border-b border-[#E9EDE5]' : ''}>
-                            <ThoughtLine
-                              working
-                              steps={liveThoughtSteps}
-                              label={streamingStatus || 'Thinking…'}
-                              doneLabel="Thought for"
-                              glyph="sparkle"
+                            <LatticeLoader
+                              status="working"
+                              label={streamingStatus || 'Thinking'}
+                              doneLabel="Done in"
+                              errorLabel="Failed after"
+                              pattern="orbit"
+                              grid={3}
+                              shape="round"
                               color="#355C36"
-                              glyphColor="#75B64A"
+                              doneColor="#75B64A"
+                              errorColor="#C25B4A"
+                              cellSize={5}
+                              gap={2}
                               fontSize={13}
-                              collapsible
-                              collapseOnSettle
+                              step={90}
+                              idleOpacity={0.16}
                               showTimer
                             />
+                            {liveThoughtSteps.length > 0 && (
+                              <div className="mt-2 pl-6 space-y-1 text-[11px] text-[#5B6858]">
+                                {liveThoughtSteps.map((st, idx) => (
+                                  <div key={`${idx}-${st}`} className="flex items-center gap-1.5">
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                        idx < liveThoughtSteps.length - 1 ? 'bg-[#75B64A]' : 'bg-[#355C36] animate-pulse'
+                                      }`}
+                                    />
+                                    <span>{st}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         )}
                         {m.role === 'assistant' &&
                           !(busy && activeAssistantId === m.id) &&
-                          m.tool_trace.length > 0 && (
+                          (m.tool_trace.length > 0 || m.content.startsWith('**Error:**')) && (
                             <div className="mb-2.5 pb-2 border-b border-[#E9EDE5]">
-                              <ThoughtLine
-                                working={false}
-                                steps={m.tool_trace.map((t) =>
-                                  t.summary ? `${t.tool}: ${t.summary}` : `${t.tool} (${Math.round(t.duration_ms)}ms)`
-                                )}
-                                doneLabel={`Used ${m.tool_trace.length} MCP tool${m.tool_trace.length === 1 ? '' : 's'} ·`}
-                                elapsed={
-                                  m.tool_trace.reduce((acc, t) => acc + (Number(t.duration_ms) || 0), 0) / 1000
-                                }
-                                glyph="sparkle"
+                              <LatticeLoader
+                                status={m.content.startsWith('**Error:**') ? 'error' : 'done'}
+                                label="Thinking"
+                                doneLabel={`Done · ${m.tool_trace.length} tool${m.tool_trace.length === 1 ? '' : 's'} in`}
+                                errorLabel="Failed after"
+                                pattern="orbit"
+                                grid={3}
+                                shape="round"
                                 color="#5B6858"
-                                glyphColor="#75B64A"
+                                doneColor="#75B64A"
+                                errorColor="#C25B4A"
+                                cellSize={5}
+                                gap={2}
                                 fontSize={12}
-                                collapsible
-                                collapseOnSettle
-                                showTimer
+                                showTimer={m.tool_trace.length > 0}
+                                elapsed={
+                                  m.tool_trace.length > 0
+                                    ? m.tool_trace.reduce((acc, t) => acc + (Number(t.duration_ms) || 0), 0) / 1000
+                                    : undefined
+                                }
                               />
                             </div>
                           )}
@@ -1421,7 +1445,7 @@ export default function App() {
                 </div>
 
                 {/* Voice language dropdown bar (below recommended prompts, opens cleanly downward) */}
-                <div className="px-4 py-2 border-t border-[#E9EDE5] bg-[#F7F9F4]/60 flex items-center justify-between gap-2">
+                <div className="relative z-20 px-4 py-2 border-t border-[#E9EDE5] bg-[#F7F9F4]/60 flex items-center justify-between gap-2">
                   <div ref={langMenuRef} className="relative flex items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11px] text-[#858B80]">
                       <Globe className="w-3.5 h-3.5 text-[#75B64A]" />
@@ -1593,7 +1617,27 @@ export default function App() {
                     awaitingHV ? '' : 'rounded-b-3xl'
                   }`}
                 >
-                  <PromptBar
+                  <ElectricBorder
+                    color="#75B64A"
+                    glowColor="#A7CE8B"
+                    theme="light"
+                    speed={0.85}
+                    chaos={0.35}
+                    spread={0.45}
+                    thickness={1.4}
+                    strands={3}
+                    glow={0.5}
+                    intensity={0.75}
+                    arcs={0.6}
+                    flicker={0.35}
+                    borderRadius={20}
+                    offset={0}
+                    active
+                    intro
+                    interactive
+                    cursorRadius={85}
+                  >
+                    <PromptBar
                     value={chatInput}
                     onChangeValue={setChatInput}
                     inputRef={chatInputRef}
@@ -1688,6 +1732,7 @@ export default function App() {
                       />
                     }
                   />
+                  </ElectricBorder>
                 </div>
 
                 {awaitingHV && (
