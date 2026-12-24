@@ -1,8 +1,10 @@
-import { Ban, CheckCircle2, Clock, Layers, MapPin, Package, Radio } from 'lucide-react';
+import { useState } from 'react';
+import { Ban, CheckCircle2, Clock, Layers, MapPin, Package, Radio, Receipt } from 'lucide-react';
 import { getDishFallbackImage, getDishImage } from '../lib/media';
 import { Order } from '../types';
 import { LeafAccent } from './Botanicals';
 import DishImage from './DishImage';
+import ReceiptPrinter, { buildReceiptFromOrders, ReceiptData } from './ReceiptPrinter';
 
 const STAGES = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const;
 
@@ -17,11 +19,13 @@ function OrderCard({
   order,
   busy,
   onCancelOrder,
+  onOpenReceipt,
   nested = false,
 }: {
   order: Order;
   busy: boolean;
   onCancelOrder: (orderId: string) => void;
+  onOpenReceipt?: (orders: Order[], checkoutId?: string | null) => void;
   nested?: boolean;
 }) {
   const isCancelled = order.status === 'CANCELLED';
@@ -71,7 +75,7 @@ function OrderCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
           <div className="text-right">
             <div className="font-display font-semibold text-base sm:text-lg text-[#355C36]">
               ₹{order.total_amount}
@@ -80,6 +84,15 @@ function OrderCard({
               Sub ₹{order.subtotal} • Deliv ₹{order.delivery_fee} • Tax ₹{order.tax}
             </div>
           </div>
+          {onOpenReceipt && (
+            <button
+              type="button"
+              onClick={() => onOpenReceipt([order], null)}
+              className="px-3.5 py-2 rounded-full bg-[#E9F2E3] hover:bg-[#DCEFD0] border border-[#DCEFD0] text-[#355C36] text-xs font-medium inline-flex items-center gap-1.5 transition"
+            >
+              <Receipt className="w-3.5 h-3.5" /> Receipt
+            </button>
+          )}
           {order.can_cancel && (
             <button
               disabled={busy}
@@ -150,6 +163,12 @@ function OrderCard({
 }
 
 export default function OrderTracker({ orders, sseConnected, busy, onCancelOrder }: Props) {
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptData | null>(null);
+
+  const openReceipt = (targetOrders: Order[], checkoutId?: string | null) => {
+    setActiveReceipt(buildReceiptFromOrders(targetOrders, checkoutId));
+  };
+
   // Group multi-restaurant orders sharing a parent checkout_id while keeping standalone orders clean
   const sections: { key: string; checkoutId: string | null; orders: Order[] }[] = [];
   const byCheckout = new Map<string, Order[]>();
@@ -215,6 +234,7 @@ export default function OrderTracker({ orders, sseConnected, busy, onCancelOrder
                   order={sec.orders[0]}
                   busy={busy}
                   onCancelOrder={onCancelOrder}
+                  onOpenReceipt={openReceipt}
                 />
               );
             }
@@ -251,9 +271,18 @@ export default function OrderTracker({ orders, sseConnected, busy, onCancelOrder
                       {sec.orders[0]?.delivery_address?.line1}
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-[11px] text-[#858B80]">Consolidated Total</div>
-                    <div className="font-display font-semibold text-xl text-[#355C36]">₹{total}</div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <div className="text-[11px] text-[#858B80]">Consolidated Total</div>
+                      <div className="font-display font-semibold text-xl text-[#355C36]">₹{total}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openReceipt(sec.orders, sec.checkoutId)}
+                      className="px-3.5 py-2 rounded-full bg-[#E9F2E3] hover:bg-[#DCEFD0] border border-[#DCEFD0] text-[#355C36] text-xs font-medium inline-flex items-center gap-1.5 transition"
+                    >
+                      <Receipt className="w-3.5 h-3.5" /> Receipt
+                    </button>
                   </div>
                 </div>
 
@@ -264,6 +293,7 @@ export default function OrderTracker({ orders, sseConnected, busy, onCancelOrder
                       order={ord}
                       busy={busy}
                       onCancelOrder={onCancelOrder}
+                      onOpenReceipt={openReceipt}
                       nested
                     />
                   ))}
@@ -271,6 +301,21 @@ export default function OrderTracker({ orders, sseConnected, busy, onCancelOrder
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Thermal Receipt Printer Modal */}
+      {activeReceipt && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1F271E]/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setActiveReceipt(null)}
+        >
+          <div
+            className="w-full max-w-md my-auto max-h-[92vh] overflow-y-auto px-2 py-4 rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ReceiptPrinter data={activeReceipt} onClose={() => setActiveReceipt(null)} />
+          </div>
         </div>
       )}
     </div>

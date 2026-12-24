@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -5,6 +6,7 @@ import {
   Clock,
   Minus,
   Plus,
+  Receipt,
   ShieldCheck,
   ShoppingBag,
   Trash2,
@@ -13,6 +15,7 @@ import { getDishFallbackImage, getDishImage } from '../lib/media';
 import { CartState, OrderPreview } from '../types';
 import { DietDot, LeafAccent } from './Botanicals';
 import DishImage from './DishImage';
+import ReceiptPrinter, { buildReceiptFromPreview } from './ReceiptPrinter';
 
 interface Props {
   cart: CartState | null;
@@ -43,6 +46,12 @@ export default function CartAndPreview({
   onCancelPreview,
   onBrowseRestaurants,
 }: Props) {
+  const [showPreviewReceipt, setShowPreviewReceipt] = useState(false);
+
+  useEffect(() => {
+    setShowPreviewReceipt(false);
+  }, [preview?.confirmation_id]);
+
   const isUnloaded = cart === null;
   const isEmpty = cart !== null && cart.items.length === 0;
 
@@ -494,6 +503,25 @@ export default function CartAndPreview({
                   ? `Double-Confirm & Place Order (₹${preview.total_amount})`
                   : `Approve & Place Order (₹${preview.total_amount})`}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPreviewReceipt((v) => !v)}
+                className="w-full py-2.5 rounded-full bg-[#F7F9F4] hover:bg-[#E9F2E3] border border-[#E9EDE5] text-[#355C36] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition"
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>{showPreviewReceipt ? 'Hide Thermal Receipt' : 'Print Thermal Preview Receipt'}</span>
+              </button>
+
+              {showPreviewReceipt && (
+                <div className="pt-2">
+                  <ReceiptPrinter
+                    compact
+                    data={buildReceiptFromPreview(preview)}
+                    onClose={() => setShowPreviewReceipt(false)}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
