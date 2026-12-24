@@ -3,7 +3,7 @@ import { ArrowRight, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, setToken } from '../api';
 import { User } from '../types';
 import { BrandLogo, LeafAccent } from './Botanicals';
-import FluxLines from './FluxLines';
+import Lightfall from './Lightfall';
 
 interface Props {
   onAuthenticated: (user: User) => void;
@@ -58,21 +58,21 @@ export default function AuthModal({ onAuthenticated }: Props) {
   return (
     <div className="relative min-h-screen bg-[#F7F9F4] flex items-center justify-center p-4 sm:p-6">
       <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
-        <FluxLines
-          colors={['#75B64A', '#355C36', '#A7CE8B']}
-          lightMode
-          transparent
-          opacity={0.22}
-          speed={0.35}
-          scale={1.8}
-          turbulence={0.85}
-          fluidity={0.18}
-          rimWidth={0.22}
-          lineWidth={0.9}
-          glow={1.4}
-          flowDirection="down"
+        <Lightfall
+          colors={['#75B64A', '#355C36', '#5E9A38']}
+          backgroundColor="#F7F9F4"
+          speed={0.3}
+          streakCount={2}
+          streakWidth={0.8}
+          twinkle={0.3}
+          backgroundGlow={0}
+          headGlow={0.6}
+          bloom={0.35}
+          opacity={0.75}
           mouseInteraction
-          clickSwirl
+          holdToWarp
+          intro
+          lightMode
         />
       </div>
       <div className="relative z-10 w-full max-w-5xl bg-white border border-[#E9EDE5] rounded-4xl shadow-soft overflow-hidden grid grid-cols-1 lg:grid-cols-12">
