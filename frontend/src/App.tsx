@@ -38,6 +38,7 @@ import LatticeLoader from './components/LatticeLoader';
 import OrderTracker from './components/OrderTracker';
 import RestaurantDetailPage from './components/RestaurantDetailPage';
 import RestaurantsPage from './components/RestaurantsPage';
+import StarBorder from './components/StarBorder';
 import ToolTracePanel from './components/ToolTracePanel';
 import PromptBar, { PromptBarCommand, PromptBarSource } from './components/PromptBar';
 import VoicePill from './components/VoicePill';
@@ -1020,17 +1021,31 @@ export default function App() {
             </button>
 
             {/* Talk to Genie Pill */}
-            <button
-              onClick={() => navigate('chat')}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition ${
-                view === 'chat'
-                  ? 'bg-[#355C36] text-white'
-                  : 'bg-[#E9F2E3] text-[#355C36] hover:bg-[#DCEFD0]'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#75B64A]" />
-              <span>Genie AI</span>
-            </button>
+            <div className="hidden sm:inline-flex shrink-0">
+              <StarBorder
+                onClick={() => navigate('chat')}
+                theme={view === 'chat' ? 'dark' : 'light'}
+                backgroundColor={view === 'chat' ? '#355C36' : '#E9F2E3'}
+                textColor={view === 'chat' ? '#FFFFFF' : '#355C36'}
+                borderColor={view === 'chat' ? 'rgba(220, 239, 208, 0.28)' : 'rgba(117, 182, 74, 0.35)'}
+                color={view === 'chat' ? '#DCEFD0' : '#355C36'}
+                trailColor="#75B64A"
+                duration={4.5}
+                direction="clockwise"
+                stars={2}
+                trailLength={0.28}
+                thickness={1.5}
+                radius={999}
+                glow={view === 'chat' ? 0.85 : 0.65}
+                hover="brighten"
+                sparkle
+                clickPulse
+                className="items-center gap-1.5 px-3.5 py-2 text-xs font-medium"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${view === 'chat' ? 'text-[#DCEFD0]' : 'text-[#75B64A]'}`} />
+                <span>Genie AI</span>
+              </StarBorder>
+            </div>
 
             {/* Orders */}
             <button
@@ -1148,12 +1163,27 @@ export default function App() {
               ))}
             </div>
             <div className="grid grid-cols-2 gap-1.5 pt-1">
-              <button
+              <StarBorder
                 onClick={() => navigate('chat')}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#E9F2E3] text-[#355C36]"
+                theme="light"
+                backgroundColor="#E9F2E3"
+                textColor="#355C36"
+                borderColor="rgba(117, 182, 74, 0.35)"
+                color="#355C36"
+                trailColor="#75B64A"
+                duration={4.5}
+                stars={2}
+                trailLength={0.28}
+                thickness={1.5}
+                radius={12}
+                glow={0.6}
+                hover="brighten"
+                sparkle
+                clickPulse
+                className="flex items-center justify-start gap-2 px-3 py-2.5 text-sm font-medium w-full"
               >
                 <Sparkles className="w-4 h-4 text-[#75B64A]" /> Genie AI
-              </button>
+              </StarBorder>
               <button
                 onClick={() => navigate('cart')}
                 className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-[#F7F9F4] text-[#30362F]"
