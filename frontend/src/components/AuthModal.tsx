@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, setToken } from '../api';
 import { User } from '../types';
 import { BrandLogo, LeafAccent } from './Botanicals';
+import FluxLines from './FluxLines';
 
 interface Props {
   onAuthenticated: (user: User) => void;
@@ -55,8 +56,26 @@ export default function AuthModal({ onAuthenticated }: Props) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F9F4] flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-5xl bg-white border border-[#E9EDE5] rounded-4xl shadow-soft overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+    <div className="relative min-h-screen bg-[#F7F9F4] flex items-center justify-center p-4 sm:p-6">
+      <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
+        <FluxLines
+          colors={['#75B64A', '#355C36', '#A7CE8B']}
+          lightMode
+          transparent
+          opacity={0.22}
+          speed={0.35}
+          scale={1.8}
+          turbulence={0.85}
+          fluidity={0.18}
+          rimWidth={0.22}
+          lineWidth={0.9}
+          glow={1.4}
+          flowDirection="down"
+          mouseInteraction
+          clickSwirl
+        />
+      </div>
+      <div className="relative z-10 w-full max-w-5xl bg-white border border-[#E9EDE5] rounded-4xl shadow-soft overflow-hidden grid grid-cols-1 lg:grid-cols-12">
         {/* Left Botanical Editorial Panel */}
         <div className="hidden lg:flex lg:col-span-6 bg-[#DCEFD0] p-10 flex-col justify-between relative overflow-hidden">
           <LeafAccent className="w-56 h-56 absolute -top-8 -right-8 opacity-90" />

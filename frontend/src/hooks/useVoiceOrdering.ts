@@ -209,6 +209,7 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
   const [transcribing, setTranscribing] = useState(false);
   const [activeMode, setActiveMode] = useState<VoiceInputMode | null>(null);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
   const [locale, setLocale] = useState<VoiceLocale>('en-IN');
   const [interimTranscript, setInterimTranscript] = useState('');
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -256,6 +257,7 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
         }
       });
       mediaStreamRef.current = null;
+      if (mountedRef.current) setMediaStream(null);
     }
   }, []);
 
@@ -651,6 +653,7 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
     }
 
     mediaStreamRef.current = stream;
+    setMediaStream(stream);
     mediaRecorderRef.current = recorder;
     chunksRef.current = [];
     cancelFallbackRef.current = false;
@@ -919,6 +922,7 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
     transcribing,
     activeMode,
     recordingSeconds,
+    mediaStream,
     locale,
     setLocale,
     interimTranscript,

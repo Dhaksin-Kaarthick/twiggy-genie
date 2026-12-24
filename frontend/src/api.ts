@@ -166,7 +166,8 @@ export const api = {
     }),
   chatStream: async (
     payload: { message: string; conversation_id?: string | null; confirmation_id?: string | null; high_value_confirmed?: boolean },
-    onEvent: (event: Record<string, unknown>) => void
+    onEvent: (event: Record<string, unknown>) => void,
+    signal?: AbortSignal
   ): Promise<void> => {
     const token = getToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -175,6 +176,7 @@ export const api = {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
+      signal,
     });
     if (!res.ok || !res.body) {
       throw new Error(`Streaming request failed (${res.status})`);
