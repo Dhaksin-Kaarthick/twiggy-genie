@@ -87,12 +87,12 @@ export function normalizeDishBaseName(name: string): string {
 }
 
 /**
- * Explicit mapping from normalized dataset base dish names (all 46 dataset base
- * dishes plus generic "dosa"/"plain dosa") to the most accurate local photo.
+ * Explicit 1-to-1 mapping from every normalized dataset base dish name
+ * (plus generic "dosa") to its own distinct, authentic local food photograph.
  * Vegetarian dishes are never mapped to meat photography.
  */
 export const DISH_IMAGE_MAP: Record<string, string> = {
-  // South Indian — distinct photos for dosa varieties, idli, vada, upma
+  // South Indian — distinct photos for dosa varieties, idli, vada, upma, rice, thali, chicken
   'plain dosa': '/images/dishes/plain-dosa.jpg',
   dosa: '/images/dishes/plain-dosa.jpg',
   'masala dosa': '/images/dish-dosa.jpg',
@@ -100,62 +100,62 @@ export const DISH_IMAGE_MAP: Record<string, string> = {
   'idli sambar': '/images/dishes/idli-sambar.jpg',
   'medu vada': '/images/dishes/medu-vada.jpg',
   'rava upma': '/images/dishes/rava-upma.jpg',
-  'lemon rice': '/images/cat-south-indian.jpg',
-  'veg thali (coastal)': '/images/cat-south-indian.jpg',
-  'chettinad chicken': '/images/dishes/butter-chicken.jpg',
+  'lemon rice': '/images/dishes/lemon-rice.jpg',
+  'veg thali (coastal)': '/images/dishes/veg-thali-coastal.jpg',
+  'chettinad chicken': '/images/dishes/chettinad-chicken.jpg',
 
-  // Biryani & Rice — distinct photos for paneer, veg, egg, and chicken biryani
+  // Biryani & Rice — distinct photos for every biryani and rice variety
   'paneer biryani': '/images/dishes/paneer-biryani.jpg',
-  'veg dum biryani': '/images/cat-biryani.jpg',
+  'veg dum biryani': '/images/dishes/veg-dum-biryani.jpg',
   'egg biryani': '/images/dishes/egg-biryani.jpg',
   'hyderabadi chicken biryani': '/images/dishes/chicken-biryani.jpg',
-  'mutton biryani': '/images/dishes/chicken-biryani.jpg',
-  'jeera rice': '/images/cat-biryani.jpg',
+  'mutton biryani': '/images/dishes/mutton-biryani.jpg',
+  'jeera rice': '/images/dishes/jeera-rice.jpg',
 
-  // North Indian — distinct photos for butter chicken, dal makhani, chole bhature, aloo paratha
+  // North Indian — distinct photos for every curry, dal, bread, roll, and thali
   'butter chicken': '/images/dishes/butter-chicken.jpg',
-  'rogan josh': '/images/dishes/butter-chicken.jpg',
-  'chicken kathi roll': '/images/dishes/butter-chicken.jpg',
+  'rogan josh': '/images/dishes/rogan-josh.jpg',
+  'chicken kathi roll': '/images/dishes/chicken-kathi-roll.jpg',
   'dal makhani': '/images/dishes/dal-makhani.jpg',
   'chole bhature': '/images/dishes/chole-bhature.jpg',
   'aloo paratha': '/images/dishes/aloo-paratha.jpg',
-  'paneer butter masala': '/images/cat-north-indian.jpg',
-  'kadai paneer': '/images/cat-north-indian.jpg',
-  'veg thali': '/images/cat-north-indian.jpg',
+  'paneer butter masala': '/images/dishes/paneer-butter-masala.jpg',
+  'kadai paneer': '/images/dishes/kadai-paneer.jpg',
+  'veg thali': '/images/dishes/veg-thali.jpg',
 
   // Chinese
-  'veg hakka noodles': '/images/cat-chinese.jpg',
-  'veg manchurian': '/images/cat-chinese.jpg',
-  'egg fried rice': '/images/cat-chinese.jpg',
-  'schezwan fried rice': '/images/cat-chinese.jpg',
-  'chilli paneer': '/images/cat-chinese.jpg',
-  'kung pao chicken': '/images/cat-chinese.jpg',
+  'veg hakka noodles': '/images/dishes/veg-hakka-noodles.jpg',
+  'veg manchurian': '/images/dishes/veg-manchurian.jpg',
+  'egg fried rice': '/images/dishes/egg-fried-rice.jpg',
+  'schezwan fried rice': '/images/dishes/schezwan-fried-rice.jpg',
+  'chilli paneer': '/images/dishes/chilli-paneer.jpg',
+  'kung pao chicken': '/images/dishes/kung-pao-chicken.jpg',
 
   // Coastal & Seafood
-  'prawn curry': '/images/cat-seafood.jpg',
-  'crab masala': '/images/cat-seafood.jpg',
-  'fish fry': '/images/cat-seafood.jpg',
+  'prawn curry': '/images/dishes/prawn-curry.jpg',
+  'crab masala': '/images/dishes/crab-masala.jpg',
+  'fish fry': '/images/dishes/fish-fry.jpg',
 
   // Healthy & Bowls
-  'quinoa salad': '/images/hero-bowl.jpg',
-  'sprouts chaat': '/images/hero-bowl.jpg',
-  'paneer tikka salad': '/images/hero-bowl.jpg',
-  'millet khichdi': '/images/hero-bowl.jpg',
-  'grilled chicken bowl': '/images/hero-bowl.jpg',
+  'quinoa salad': '/images/dishes/quinoa-salad.jpg',
+  'sprouts chaat': '/images/dishes/sprouts-chaat.jpg',
+  'paneer tikka salad': '/images/dishes/paneer-tikka-salad.jpg',
+  'millet khichdi': '/images/dishes/millet-khichdi.jpg',
+  'grilled chicken bowl': '/images/dishes/grilled-chicken-bowl.jpg',
 
   // Desserts
   'chocolate brownie': '/images/dish-brownie.jpg',
-  rasmalai: '/images/cat-desserts.jpg',
-  'gulab jamun': '/images/cat-desserts.jpg',
-  'fruit custard': '/images/cat-desserts.jpg',
-  'peanut chikki': '/images/cat-desserts.jpg',
+  rasmalai: '/images/dishes/rasmalai.jpg',
+  'gulab jamun': '/images/dishes/gulab-jamun.jpg',
+  'fruit custard': '/images/dishes/fruit-custard.jpg',
+  'peanut chikki': '/images/dishes/peanut-chikki.jpg',
 
   // Street Food & Chaat
-  'pani puri': '/images/cat-street-food.jpg',
-  'bhel puri': '/images/cat-street-food.jpg',
-  dabeli: '/images/cat-street-food.jpg',
-  'pav bhaji': '/images/cat-street-food.jpg',
-  'vada pav': '/images/cat-street-food.jpg',
+  'pani puri': '/images/dishes/pani-puri.jpg',
+  'bhel puri': '/images/dishes/bhel-puri.jpg',
+  dabeli: '/images/dishes/dabeli.jpg',
+  'pav bhaji': '/images/dishes/pav-bhaji.jpg',
+  'vada pav': '/images/dishes/vada-pav.jpg',
 };
 
 export function getDishFallbackImage(d: Pick<Dish, 'name' | 'veg_type'>): string {
@@ -191,17 +191,49 @@ export function getDishImage(d: Pick<Dish, 'name' | 'veg_type'>): string {
   if (base.includes('dosa')) return '/images/dishes/plain-dosa.jpg';
   if (base.includes('idli')) return '/images/dishes/idli-sambar.jpg';
   if (base.includes('medu vada')) return '/images/dishes/medu-vada.jpg';
+  if (base.includes('vada pav')) return '/images/dishes/vada-pav.jpg';
+  if (base.includes('pav bhaji')) return '/images/dishes/pav-bhaji.jpg';
+  if (base.includes('dabeli')) return '/images/dishes/dabeli.jpg';
+  if (base.includes('pani puri')) return '/images/dishes/pani-puri.jpg';
+  if (base.includes('bhel puri')) return '/images/dishes/bhel-puri.jpg';
   if (base.includes('upma')) return '/images/dishes/rava-upma.jpg';
+  if (base.includes('lemon rice')) return '/images/dishes/lemon-rice.jpg';
+  if (base.includes('jeera rice')) return '/images/dishes/jeera-rice.jpg';
   if (base.includes('paneer') && base.includes('biryani')) return '/images/dishes/paneer-biryani.jpg';
+  if (base.includes('veg') && base.includes('biryani')) return '/images/dishes/veg-dum-biryani.jpg';
   if (base.includes('egg') && base.includes('biryani')) return '/images/dishes/egg-biryani.jpg';
-  if ((base.includes('chicken') || base.includes('mutton')) && base.includes('biryani')) {
-    return '/images/dishes/chicken-biryani.jpg';
-  }
-  if (base.includes('butter chicken') || base.includes('rogan josh')) return '/images/dishes/butter-chicken.jpg';
+  if (base.includes('mutton') && base.includes('biryani')) return '/images/dishes/mutton-biryani.jpg';
+  if (base.includes('chicken') && base.includes('biryani')) return '/images/dishes/chicken-biryani.jpg';
+  if (base.includes('chettinad')) return '/images/dishes/chettinad-chicken.jpg';
+  if (base.includes('kathi roll')) return '/images/dishes/chicken-kathi-roll.jpg';
+  if (base.includes('rogan josh')) return '/images/dishes/rogan-josh.jpg';
+  if (base.includes('butter chicken')) return '/images/dishes/butter-chicken.jpg';
+  if (base.includes('paneer butter')) return '/images/dishes/paneer-butter-masala.jpg';
+  if (base.includes('kadai paneer')) return '/images/dishes/kadai-paneer.jpg';
+  if (base.includes('chilli paneer')) return '/images/dishes/chilli-paneer.jpg';
+  if (base.includes('paneer tikka') && base.includes('salad')) return '/images/dishes/paneer-tikka-salad.jpg';
   if (base.includes('dal makhani')) return '/images/dishes/dal-makhani.jpg';
   if (base.includes('chole') || base.includes('bhature')) return '/images/dishes/chole-bhature.jpg';
   if (base.includes('paratha')) return '/images/dishes/aloo-paratha.jpg';
+  if (base.includes('coastal') && base.includes('thali')) return '/images/dishes/veg-thali-coastal.jpg';
+  if (base.includes('thali')) return '/images/dishes/veg-thali.jpg';
+  if (base.includes('hakka') || base.includes('noodle')) return '/images/dishes/veg-hakka-noodles.jpg';
+  if (base.includes('manchurian')) return '/images/dishes/veg-manchurian.jpg';
+  if (base.includes('schezwan') && base.includes('rice')) return '/images/dishes/schezwan-fried-rice.jpg';
+  if (base.includes('egg') && base.includes('fried rice')) return '/images/dishes/egg-fried-rice.jpg';
+  if (base.includes('kung pao')) return '/images/dishes/kung-pao-chicken.jpg';
+  if (base.includes('prawn')) return '/images/dishes/prawn-curry.jpg';
+  if (base.includes('crab')) return '/images/dishes/crab-masala.jpg';
+  if (base.includes('fish')) return '/images/dishes/fish-fry.jpg';
+  if (base.includes('quinoa')) return '/images/dishes/quinoa-salad.jpg';
+  if (base.includes('sprout')) return '/images/dishes/sprouts-chaat.jpg';
+  if (base.includes('khichdi')) return '/images/dishes/millet-khichdi.jpg';
+  if (base.includes('grilled chicken')) return '/images/dishes/grilled-chicken-bowl.jpg';
   if (base.includes('brownie') || base.includes('chocolate')) return '/images/dish-brownie.jpg';
+  if (base.includes('rasmalai')) return '/images/dishes/rasmalai.jpg';
+  if (base.includes('gulab jamun')) return '/images/dishes/gulab-jamun.jpg';
+  if (base.includes('custard')) return '/images/dishes/fruit-custard.jpg';
+  if (base.includes('chikki')) return '/images/dishes/peanut-chikki.jpg';
 
   return getDishFallbackImage(d);
 }

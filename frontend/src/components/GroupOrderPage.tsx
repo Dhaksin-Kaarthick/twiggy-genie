@@ -12,8 +12,10 @@ import {
   Users,
 } from 'lucide-react';
 import { api, apiUrl, getGroupGuestToken, setGroupGuestToken } from '../api';
+import { getDishFallbackImage, getDishImage } from '../lib/media';
 import { GroupCatalogDish, GroupOrderState, GroupSummaryItem, Order, OrderPreview, User } from '../types';
 import { DietDot, LeafAccent } from './Botanicals';
+import DishImage from './DishImage';
 
 const ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
@@ -478,15 +480,23 @@ export default function GroupOrderPage({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[520px] overflow-y-auto pr-1">
             {catalog.map((d) => (
               <div key={d.id} className="p-3 rounded-2xl bg-[#F7F9F4] border border-[#E9EDE5] flex flex-col gap-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <DietDot vegType={d.veg_type} />
-                      <span className="text-sm font-medium text-[#30362F] truncate">{d.name}</span>
+                <div className="flex items-start gap-2.5">
+                  <DishImage
+                    src={getDishImage(d)}
+                    fallbackSrc={getDishFallbackImage(d)}
+                    alt={d.name}
+                    className="w-12 h-12 rounded-xl object-cover bg-white border border-[#E9EDE5] shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <DietDot vegType={d.veg_type} />
+                        <span className="text-sm font-medium text-[#30362F] truncate">{d.name}</span>
+                      </div>
+                      <span className="text-sm font-semibold text-[#355C36] shrink-0">₹{d.price}</span>
                     </div>
-                    <div className="text-[11px] text-[#858B80] truncate">{d.restaurant_name} • {d.cuisine}</div>
+                    <div className="text-[11px] text-[#858B80] truncate mt-0.5">{d.restaurant_name} • {d.cuisine}</div>
                   </div>
-                  <span className="text-sm font-semibold text-[#355C36] shrink-0">₹{d.price}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className={`text-[10px] ${d.safe_for_user ? 'text-[#5E9A38]' : 'text-[#A44636]'}`}>
@@ -549,9 +559,17 @@ export default function GroupOrderPage({
                     </div>
                     {g.items.map((it) => (
                       <div key={it.id} className="flex items-center justify-between gap-2 text-[#30362F]">
-                        <div className="min-w-0">
-                          <div className="truncate">{it.quantity}× {it.name}</div>
-                          <div className="text-[10px] text-[#858B80]">Added by {it.participant_name}</div>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <DishImage
+                            src={getDishImage({ name: it.name, veg_type: it.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                            fallbackSrc={getDishFallbackImage({ name: it.name, veg_type: it.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                            alt={it.name}
+                            className="w-8 h-8 rounded-lg object-cover bg-white border border-[#E9EDE5] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate">{it.quantity}× {it.name}</div>
+                            <div className="text-[10px] text-[#858B80]">Added by {it.participant_name}</div>
+                          </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <span>₹{it.line_total}</span>

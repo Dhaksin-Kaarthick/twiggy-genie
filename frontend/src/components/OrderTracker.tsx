@@ -1,6 +1,8 @@
 import { Ban, CheckCircle2, Clock, Layers, MapPin, Package, Radio } from 'lucide-react';
+import { getDishFallbackImage, getDishImage } from '../lib/media';
 import { Order } from '../types';
 import { LeafAccent } from './Botanicals';
+import DishImage from './DishImage';
 
 const STAGES = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const;
 
@@ -117,12 +119,20 @@ function OrderCard({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-3 border-t border-[#E9EDE5]">
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="text-[11px] font-medium text-[#858B80] mb-1">Items</div>
           {order.items.map((it) => (
-            <div key={it.dish_id} className="flex justify-between text-[#30362F]">
-              <span>{it.quantity}× {it.name}</span>
-              <span className="font-medium">₹{it.line_total}</span>
+            <div key={it.dish_id} className="flex items-center justify-between gap-2 text-[#30362F]">
+              <div className="flex items-center gap-2 min-w-0">
+                <DishImage
+                  src={getDishImage({ name: it.name, veg_type: it.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                  fallbackSrc={getDishFallbackImage({ name: it.name, veg_type: it.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                  alt={it.name}
+                  className="w-8 h-8 rounded-lg object-cover bg-[#F7F9F4] border border-[#E9EDE5] shrink-0"
+                />
+                <span className="truncate">{it.quantity}× {it.name}</span>
+              </div>
+              <span className="font-medium shrink-0">₹{it.line_total}</span>
             </div>
           ))}
         </div>

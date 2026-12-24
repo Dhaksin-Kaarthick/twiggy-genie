@@ -1,0 +1,308 @@
+{
+  "chettinad-chicken": {
+    "dish": "Chettinad Chicken",
+    "file": "/images/dishes/chettinad-chicken.jpg",
+    "source_title": "File:BhunaChickenChettinad.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3ABhunaChickenChettinad.jpg",
+    "license": "CC0",
+    "artist": "Robotdeath666",
+    "bytes": 98169
+  },
+  "chicken-kathi-roll": {
+    "dish": "Chicken Kathi Roll",
+    "file": "/images/dishes/chicken-kathi-roll.jpg",
+    "source_title": "File:Chicken-kathi-roll-recipe.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AChicken-kathi-roll-recipe.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Vivekpat30",
+    "bytes": 50203
+  },
+  "chilli-paneer": {
+    "dish": "Chilli Paneer",
+    "file": "/images/dishes/chilli-paneer.jpg",
+    "source_title": "File:A full plate chilli paneer in Kolkata, West Bengal.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AA%20full%20plate%20chilli%20paneer%20in%20Kolkata%2C%20West%20Bengal.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Billjones94",
+    "bytes": 115003
+  },
+  "crab-masala": {
+    "dish": "Crab Masala",
+    "file": "/images/dishes/crab-masala.jpg",
+    "source_title": "File:800px-Caril_de_caranguejo.jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Crab_curry",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Crab_curry",
+    "bytes": 57632
+  },
+  "dabeli": {
+    "dish": "Dabeli",
+    "file": "/images/dishes/dabeli.jpg",
+    "source_title": "File:Kutchi Dabeli.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AKutchi%20Dabeli.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Sushant savla",
+    "bytes": 87983
+  },
+  "egg-fried-rice": {
+    "dish": "Egg Fried Rice",
+    "file": "/images/dishes/egg-fried-rice.jpg",
+    "source_title": "File:Chinese fried rice with broccoli and eggs.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AChinese%20fried%20rice%20with%20broccoli%20and%20eggs.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Daniela Eftimova",
+    "bytes": 45810
+  },
+  "fish-fry": {
+    "dish": "Fish Fry",
+    "file": "/images/dishes/fish-fry.jpg",
+    "source_title": "File:Indian style pan fried Trout Fish masala from Himalayas.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AIndian%20style%20pan%20fried%20Trout%20Fish%20masala%20from%20Himalayas.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Kaynatkazi",
+    "bytes": 87161
+  },
+  "fruit-custard": {
+    "dish": "Fruit Custard",
+    "file": "/images/dishes/fruit-custard.jpg",
+    "source_title": "File:Trifle_4layer.jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Trifle",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Trifle",
+    "bytes": 86201
+  },
+  "grilled-chicken-bowl": {
+    "dish": "Grilled Chicken Bowl",
+    "file": "/images/dishes/grilled-chicken-bowl.jpg",
+    "source_title": "File:Sour cream hen house bowl marinated grilled chicken rice bowl fried egg, Chinese broccoli, sour cream sambal, Thai basil, toasted sesame, red jalapeno (26834348412).jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3ASour%20cream%20hen%20house%20bowl%20marinated%20grilled%20chicken%20rice%20bowl%20fried%20egg%2C%20Chinese%20broccoli%2C%20sour%20cream%20sambal%2C%20Thai%20basil%2C%20toasted%20sesame%2C%20red%20jalapeno%20%2826834348412%29.jpg",
+    "license": "CC BY 2.0",
+    "artist": "T.Tseng",
+    "bytes": 92879
+  },
+  "jeera-rice": {
+    "dish": "Jeera Rice",
+    "file": "/images/dishes/jeera-rice.jpg",
+    "source_title": "File:Jeera Rice Recipe - A Main Course Recipe From Indian Cuisine By Sonia Goyal.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AJeera%20Rice%20Recipe%20-%20A%20Main%20Course%20Recipe%20From%20Indian%20Cuisine%20By%20Sonia%20Goyal.jpg",
+    "license": "CC BY-SA 2.0",
+    "artist": "Sonia Goyal Jaipur",
+    "bytes": 75745
+  },
+  "kadai-paneer": {
+    "dish": "Kadai Paneer",
+    "file": "/images/dishes/kadai-paneer.jpg",
+    "source_title": "File:Kadai Paneer the Indian recipe.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AKadai%20Paneer%20the%20Indian%20recipe.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "CHAO 777",
+    "bytes": 65142
+  },
+  "paneer-tikka-salad": {
+    "dish": "Paneer Tikka Salad",
+    "file": "/images/dishes/paneer-tikka-salad.jpg",
+    "source_title": "File:Paneer Tikka (2172840954).jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3APaneer%20Tikka%20%282172840954%29.jpg",
+    "license": "CC BY 2.0",
+    "artist": "Jamie from Toronto, ON",
+    "bytes": 82816
+  },
+  "pani-puri": {
+    "dish": "Pani Puri",
+    "file": "/images/dishes/pani-puri.jpg",
+    "source_title": "File:Crispy Pani Puri.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3ACrispy%20Pani%20Puri.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Teena Sometimes",
+    "bytes": 120648
+  },
+  "pav-bhaji": {
+    "dish": "Pav Bhaji",
+    "file": "/images/dishes/pav-bhaji.jpg",
+    "source_title": "File:800px-Bambayya_Pav_bhaji.jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Pav_bhaji",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Pav_bhaji",
+    "bytes": 66429
+  },
+  "quinoa-salad": {
+    "dish": "Quinoa Salad",
+    "file": "/images/dishes/quinoa-salad.jpg",
+    "source_title": "File:Healthy quinoa salad with dried fruit.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AHealthy%20quinoa%20salad%20with%20dried%20fruit.jpg",
+    "license": "CC BY 4.0",
+    "artist": "TorbeyCharbel",
+    "bytes": 52908
+  },
+  "rogan-josh": {
+    "dish": "Rogan Josh",
+    "file": "/images/dishes/rogan-josh.jpg",
+    "source_title": "File:800px-Rogan_Josh_Kashmiri.jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Rogan_josh",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Rogan_josh",
+    "bytes": 69160
+  },
+  "sprouts-chaat": {
+    "dish": "Sprouts Chaat",
+    "file": "/images/dishes/sprouts-chaat.jpg",
+    "source_title": "File:Organic_mixed_beans_shoots.jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Sprouting",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Sprouting",
+    "bytes": 110248
+  },
+  "vada-pav": {
+    "dish": "Vada Pav",
+    "file": "/images/dishes/vada-pav.jpg",
+    "source_title": "File:Indian (Mumbai) Vada Pav.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AIndian%20%28Mumbai%29%20Vada%20Pav.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Ravi Talwar",
+    "bytes": 69015
+  },
+  "veg-dum-biryani": {
+    "dish": "Veg Dum Biryani",
+    "file": "/images/dishes/veg-dum-biryani.jpg",
+    "source_title": "File:Dum veg biryani by fatima.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3ADum%20veg%20biryani%20by%20fatima.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Fatimahope",
+    "bytes": 69008
+  },
+  "veg-hakka-noodles": {
+    "dish": "Veg Hakka Noodles",
+    "file": "/images/dishes/veg-hakka-noodles.jpg",
+    "source_title": "File:Indian Veg Chowmein.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AIndian%20Veg%20Chowmein.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Kavaljeet Singh",
+    "bytes": 87620
+  },
+  "veg-manchurian": {
+    "dish": "Veg Manchurian",
+    "file": "/images/dishes/veg-manchurian.jpg",
+    "source_title": "File:\u0c97\u0ccb\u0cac\u0cbf \u0cae\u0c82\u0c9a\u0cc1\u0cb0\u0cbf.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3A%E0%B2%97%E0%B3%8B%E0%B2%AC%E0%B2%BF%20%E0%B2%AE%E0%B2%82%E0%B2%9A%E0%B3%81%E0%B2%B0%E0%B2%BF.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Yakshitha",
+    "bytes": 167694
+  },
+  "veg-thali": {
+    "dish": "Veg Thali",
+    "file": "/images/dishes/veg-thali.jpg",
+    "source_title": "File:A thali with daal roti bhindi ki sabzi and mango pickle.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AA%20thali%20with%20daal%20roti%20bhindi%20ki%20sabzi%20and%20mango%20pickle.jpg",
+    "license": "CC BY-SA 2.0",
+    "artist": "Devika",
+    "bytes": 76300
+  },
+  "veg-thali-coastal": {
+    "dish": "Veg Thali (Coastal)",
+    "file": "/images/dishes/veg-thali-coastal.jpg",
+    "source_title": "File:A Thali, famous South Indian meal served on a banana leaf.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AA%20Thali%2C%20famous%20South%20Indian%20meal%20served%20on%20a%20banana%20leaf.jpg",
+    "license": "CC BY 2.0",
+    "artist": "Melanie M",
+    "bytes": 89005
+  },
+  "bhel-puri": {
+    "dish": "Bhel Puri",
+    "file": "/images/dishes/bhel-puri.jpg",
+    "source_title": "File:Indian cuisine-Chaat-Bhelpuri-03.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AIndian%20cuisine-Chaat-Bhelpuri-03.jpg",
+    "license": "CC BY-SA 2.0",
+    "artist": "stu_spivack",
+    "bytes": 61736
+  },
+  "gulab-jamun": {
+    "dish": "Gulab Jamun",
+    "file": "/images/dishes/gulab-jamun.jpg",
+    "source_title": "File:Two Gulab Jamun in a plate 01.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3ATwo%20Gulab%20Jamun%20in%20a%20plate%2001.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Suyash.dwivedi",
+    "bytes": 53273
+  },
+  "lemon-rice": {
+    "dish": "Lemon Rice",
+    "file": "/images/dishes/lemon-rice.jpg",
+    "source_title": "File:Chitranna_and_Payasa.jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Chitranna",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Chitranna",
+    "bytes": 67057
+  },
+  "schezwan-fried-rice": {
+    "dish": "Schezwan Fried Rice",
+    "file": "/images/dishes/schezwan-fried-rice.jpg",
+    "source_title": "File:Veg Triple Schezwan Fried Rice Vishwanand 2026-01-28.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3AVeg%20Triple%20Schezwan%20Fried%20Rice%20Vishwanand%202026-01-28.jpg",
+    "license": "CC0",
+    "artist": "Sakurakat",
+    "bytes": 103193
+  },
+  "kung-pao-chicken": {
+    "dish": "Kung Pao Chicken",
+    "file": "/images/dishes/kung-pao-chicken.jpg",
+    "source_title": "File:Kung-pao-shanghai.jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Kung_Pao_chicken",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Kung Pao chicken",
+    "bytes": 63092
+  },
+  "millet-khichdi": {
+    "dish": "Millet Khichdi",
+    "file": "/images/dishes/millet-khichdi.jpg",
+    "source_title": "File:Dall_Khichdi.jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Khichdi",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Khichdi (dish)",
+    "bytes": 56887
+  },
+  "mutton-biryani": {
+    "dish": "Mutton Biryani",
+    "file": "/images/dishes/mutton-biryani.jpg",
+    "source_title": "File:3840px-\"Hyderabadi_Dum_Biryani\".jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Biryani",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Biryani",
+    "bytes": 102297
+  },
+  "paneer-butter-masala": {
+    "dish": "Paneer Butter Masala",
+    "file": "/images/dishes/paneer-butter-masala.jpg",
+    "source_title": "File:Paneer Butter Masala & Naan.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File%3APaneer%20Butter%20Masala%20%26%20Naan.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "Jyothis Thaliath",
+    "bytes": 80282
+  },
+  "peanut-chikki": {
+    "dish": "Peanut Chikki",
+    "file": "/images/dishes/peanut-chikki.jpg",
+    "source_title": "File:3840px-Peanut_Chikki.JPG",
+    "source_page": "https://en.wikipedia.org/wiki/Chikki",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Chikki",
+    "bytes": 50727
+  },
+  "prawn-curry": {
+    "dish": "Prawn Curry",
+    "file": "/images/dishes/prawn-curry.jpg",
+    "source_title": "File:3840px-Gr\u00f8ntsager_og_tigerrejer_i_r\u00f8d_karry_(4477230448).jpg",
+    "source_page": "https://en.wikipedia.org/wiki/Chingri_malai_curry",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Prawn malai curry",
+    "bytes": 35876
+  },
+  "rasmalai": {
+    "dish": "Rasmalai",
+    "file": "/images/dishes/rasmalai.jpg",
+    "source_title": "File:3840px-Ras_Malai_2.JPG",
+    "source_page": "https://en.wikipedia.org/wiki/Ras_malai",
+    "license": "CC (via Wikipedia)",
+    "artist": "Wikipedia: Ras malai",
+    "bytes": 61745
+  }
+}

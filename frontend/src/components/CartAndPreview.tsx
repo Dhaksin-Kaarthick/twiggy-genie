@@ -418,9 +418,17 @@ export default function CartAndPreview({
                           <span className="text-[#355C36]">₹{grp.total_amount}</span>
                         </div>
                         {grp.items.map((it) => (
-                          <div key={it.dish_id} className="flex justify-between text-[#858B80]">
-                            <span>{it.quantity}× {it.name}</span>
-                            <span>₹{it.line_total}</span>
+                          <div key={it.dish_id} className="flex items-center justify-between gap-2 text-[#858B80]">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <DishImage
+                                src={getDishImage({ name: it.name, veg_type: it.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                                fallbackSrc={getDishFallbackImage({ name: it.name, veg_type: it.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                                alt={it.name}
+                                className="w-7 h-7 rounded-md object-cover bg-[#F7F9F4] border border-[#E9EDE5] shrink-0"
+                              />
+                              <span className="truncate">{it.quantity}× {it.name}</span>
+                            </div>
+                            <span className="shrink-0">₹{it.line_total}</span>
                           </div>
                         ))}
                         <div className="text-[10px] text-[#858B80]">
@@ -432,9 +440,17 @@ export default function CartAndPreview({
                 ) : (
                   <div className="border-t border-[#E9EDE5] pt-2.5 space-y-1.5">
                     {preview.items.map((it) => (
-                      <div key={it.dish_id} className="flex justify-between text-[#30362F]">
-                        <span>{it.quantity}× {it.name}</span>
-                        <span className="font-medium">₹{it.line_total}</span>
+                      <div key={it.dish_id} className="flex items-center justify-between gap-2 text-[#30362F]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <DishImage
+                            src={getDishImage({ name: it.name, veg_type: it.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                            fallbackSrc={getDishFallbackImage({ name: it.name, veg_type: it.veg_type as 'veg' | 'egg' | 'nonveg' })}
+                            alt={it.name}
+                            className="w-7 h-7 rounded-md object-cover bg-white border border-[#E9EDE5] shrink-0"
+                          />
+                          <span className="truncate">{it.quantity}× {it.name}</span>
+                        </div>
+                        <span className="font-medium shrink-0">₹{it.line_total}</span>
                       </div>
                     ))}
                   </div>
