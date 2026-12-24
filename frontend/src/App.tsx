@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   LogOut,
   Menu,
@@ -1404,24 +1405,21 @@ export default function App() {
                       <Mic className="w-4 h-4" />
                     )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next =
-                        voice.locale === 'en-IN'
-                          ? 'hinglish'
-                          : voice.locale === 'hinglish'
-                            ? 'hi-IN'
-                            : 'en-IN';
-                      voice.setLocale(next);
-                    }}
-                    aria-label={`Voice language: ${voice.locale === 'hi-IN' ? 'Hindi' : voice.locale === 'hinglish' ? 'Hinglish' : 'English'}. Click to switch.`}
-                    title="Switch voice language (EN → Hinglish → हिं)"
-                    disabled={voice.listening || voice.transcribing}
-                    className="h-10 px-2.5 rounded-full bg-[#F7F9F4] hover:bg-[#E9F2E3] border border-[#E9EDE5] text-[11px] font-semibold text-[#355C36] shrink-0 transition whitespace-nowrap disabled:opacity-50"
-                  >
-                    {voice.locale === 'hi-IN' ? 'हिं' : voice.locale === 'hinglish' ? 'Hinglish' : 'EN'}
-                  </button>
+                  <div className="relative shrink-0">
+                    <select
+                      value={voice.locale}
+                      onChange={(e) => voice.setLocale(e.target.value as 'en-IN' | 'hinglish' | 'hi-IN')}
+                      aria-label="Voice language"
+                      title="Select voice language"
+                      disabled={voice.listening || voice.transcribing}
+                      className="appearance-none h-10 pl-3 pr-7 rounded-full bg-[#F7F9F4] hover:bg-[#E9F2E3] border border-[#E9EDE5] focus:bg-white focus:border-[#75B64A] text-[11px] font-semibold text-[#355C36] outline-none cursor-pointer transition disabled:opacity-50"
+                    >
+                      <option value="en-IN">English</option>
+                      <option value="hinglish">Hinglish</option>
+                      <option value="hi-IN">Hindi</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#355C36] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                  </div>
                   <button
                     type="button"
                     onClick={voice.toggleTts}
