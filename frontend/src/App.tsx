@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Globe,
   Loader2,
   LogOut,
   Menu,
@@ -176,6 +178,8 @@ export default function App() {
     },
   ]);
   const [chatInput, setChatInput] = useState('');
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
   const voice = useVoiceOrdering({
     isAuthenticated: Boolean(user),
@@ -184,6 +188,24 @@ export default function App() {
       window.setTimeout(() => chatInputRef.current?.focus(), 0);
     },
   });
+
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLangMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [langMenuOpen]);
   const [activeTrace, setActiveTrace] = useState<ToolTraceEntry[]>([]);
   const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
   const [pendingConfId, setPendingConfId] = useState<string | null>(null);
@@ -1179,8 +1201,8 @@ export default function App() {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[640px]">
               {/* Chat Panel */}
-              <div className="lg:col-span-7 bg-white border border-[#E9EDE5] rounded-3xl shadow-card flex flex-col overflow-hidden min-h-[520px]">
-                <div className="px-5 py-4 border-b border-[#E9EDE5] flex items-center justify-between">
+              <div className="lg:col-span-7 bg-white border border-[#E9EDE5] rounded-3xl shadow-card flex flex-col min-h-[520px]">
+                <div className="px-5 py-4 border-b border-[#E9EDE5] rounded-t-3xl bg-white flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-xl bg-[#355C36] text-[#DCEFD0] flex items-center justify-center">
                       <Sparkles className="w-4 h-4" />
@@ -1282,6 +1304,87 @@ export default function App() {
                   ))}
                 </div>
 
+                {/* Voice language dropdown bar (below recommended prompts, opens cleanly downward) */}
+                <div className="px-4 py-2 border-t border-[#E9EDE5] bg-[#F7F9F4]/60 flex items-center justify-between gap-2">
+                  <div ref={langMenuRef} className="relative flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-[#858B80]">
+                      <Globe className="w-3.5 h-3.5 text-[#75B64A]" />
+                      Voice language
+                    </span>
+                    <button
+                      type="button"
+                      disabled={voice.listening || voice.transcribing}
+                      onClick={() => setLangMenuOpen((open) => !open)}
+                      aria-haspopup="listbox"
+                      aria-expanded={langMenuOpen}
+                      aria-label="Select voice language"
+                      className={`h-8 pl-3 pr-2.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50 ${
+                        langMenuOpen
+                          ? 'bg-white border-[#75B64A] text-[#355C36] ring-2 ring-[#DCEFD0]'
+                          : 'bg-white hover:bg-[#E9F2E3] border-[#DCEFD0] text-[#355C36]'
+                      }`}
+                    >
+                      <span>
+                        {voice.locale === 'hi-IN'
+                          ? 'Hindi'
+                          : voice.locale === 'hinglish'
+                            ? 'Hinglish'
+                            : 'English'}
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[#75B64A] transition-transform duration-150 ${
+                          langMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {langMenuOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Voice language options"
+                        className="absolute left-0 top-full mt-2 w-56 rounded-2xl bg-white border border-[#DCEFD0] shadow-lift p-1.5 z-30"
+                      >
+                        {(
+                          [
+                            { value: 'en-IN', label: 'English', sub: 'Indian English · en-IN' },
+                            { value: 'hinglish', label: 'Hinglish', sub: 'Hindi + English mix' },
+                            { value: 'hi-IN', label: 'Hindi', sub: 'हिंदी · Devanagari' },
+                          ] as const
+                        ).map((opt) => {
+                          const active = voice.locale === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              onClick={() => {
+                                voice.setLocale(opt.value);
+                                setLangMenuOpen(false);
+                              }}
+                              className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition ${
+                                active
+                                  ? 'bg-[#E9F2E3] text-[#355C36]'
+                                  : 'hover:bg-[#F7F9F4] text-[#30362F]'
+                              }`}
+                            >
+                              <span className="flex flex-col">
+                                <span className="text-xs font-semibold">{opt.label}</span>
+                                <span className="text-[10px] text-[#858B80]">{opt.sub}</span>
+                              </span>
+                              {active && <Check className="w-3.5 h-3.5 text-[#355C36] shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  {voice.ttsEnabled && (
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#DCEFD0] text-[#355C36]">
+                      Auto-read on
+                    </span>
+                  )}
+                </div>
+
                 {/* Voice recording / transcription status & errors (always populates existing input — never auto-places!) */}
                 {(voice.listening || voice.transcribing || voice.fallbackNotice || voice.voiceError || voice.ttsError) && (
                   <div className="px-4 py-2.5 border-t border-[#DCEFD0] bg-[#E9F2E3]/70 space-y-1.5 text-xs">
@@ -1375,7 +1478,9 @@ export default function App() {
                     if (voice.listening) voice.stopListening();
                     sendChat();
                   }}
-                  className="p-3.5 border-t border-[#E9EDE5] bg-white flex items-center gap-2"
+                  className={`p-3.5 border-t border-[#E9EDE5] bg-white flex items-center gap-2 ${
+                    awaitingHV ? '' : 'rounded-b-3xl'
+                  }`}
                 >
                   <button
                     type="button"
@@ -1405,21 +1510,6 @@ export default function App() {
                       <Mic className="w-4 h-4" />
                     )}
                   </button>
-                  <div className="relative shrink-0">
-                    <select
-                      value={voice.locale}
-                      onChange={(e) => voice.setLocale(e.target.value as 'en-IN' | 'hinglish' | 'hi-IN')}
-                      aria-label="Voice language"
-                      title="Select voice language"
-                      disabled={voice.listening || voice.transcribing}
-                      className="appearance-none h-10 pl-3 pr-7 rounded-full bg-[#F7F9F4] hover:bg-[#E9F2E3] border border-[#E9EDE5] focus:bg-white focus:border-[#75B64A] text-[11px] font-semibold text-[#355C36] outline-none cursor-pointer transition disabled:opacity-50"
-                    >
-                      <option value="en-IN">English</option>
-                      <option value="hinglish">Hinglish</option>
-                      <option value="hi-IN">Hindi</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-[#355C36] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
-                  </div>
                   <button
                     type="button"
                     onClick={voice.toggleTts}
@@ -1455,7 +1545,7 @@ export default function App() {
                 </form>
 
                 {awaitingHV && (
-                  <div className="px-5 py-2 bg-[#FBF4DE] border-t border-[#F4D58B] text-[11px] text-[#6B5016]">
+                  <div className="px-5 py-2 bg-[#FBF4DE] border-t border-[#F4D58B] rounded-b-3xl text-[11px] text-[#6B5016]">
                     Awaiting explicit second confirmation for high-value order (&gt; ₹2,000).
                   </div>
                 )}
