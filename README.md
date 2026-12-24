@@ -4,13 +4,14 @@
 
 **Safe, natural-language AI food ordering backed by an authenticated 8-tool MCP server.**
 
-Order across restaurants in English or Hinglish, browse allergy-checked menus, split group orders with friends, and track live deliveries — with every dietary, allergen, budget, and confirmation rule enforced deterministically in PostgreSQL and Python, never left to prompt luck.
+Order across multiple kitchens in English, Hinglish, or Hindi — with distinct photography for every dish, interactive spotlight cards, automatic thermal receipt printing, group ordering, and deterministic PostgreSQL + Python enforcement of diet, allergen, budget, and confirmation rules.
 
 <p>
   <a href="https://twiggy-genie-gamma-ten.vercel.app"><strong>Launch Live App</strong></a> ·
-  <a href="docs/demo.mp4"><strong>Watch Demo</strong></a> ·
+  <a href="docs/demo.mp4"><strong>Watch Demo (2m13s)</strong></a> ·
+  <a href="ARCHITECTURE.md"><strong>Architecture</strong></a> ·
   <a href="audit/FINAL_AUDIT_REPORT.md"><strong>Audit Report</strong></a> ·
-  <a href="docs/SETUP.md"><strong>Full Setup Guide</strong></a>
+  <a href="docs/SETUP.md"><strong>Setup Guide</strong></a>
 </p>
 
 ![React 18](https://img.shields.io/badge/React-18-355C36?logo=react&logoColor=white)
@@ -24,55 +25,72 @@ Order across restaurants in English or Hinglish, browse allergy-checked menus, s
 
 ---
 
+## Problem & Solution
+
+Ordering food with dietary restrictions, food allergies, or a tight budget still forces users to manually scan menus and trust that nothing slipped through. Most AI wrappers compound that risk by relying on prompts alone.
+
+**Twiggy Genie** separates conversational discovery from trusted commerce execution: every dietary rule, allergen contradiction check, budget cap, closed-kitchen rejection, delivery-area check, and two-step confirmation is enforced deterministically in the backend service layer — identically for the React UI, the Genie AI agent, and any external MCP client.
+
+---
+
 ## Product Demo
 
-[![Twiggy Genie Product Demo — Click to play docs/demo.mp4](docs/demo-thumbnail.png)](docs/demo.mp4)
+[![Twiggy Genie Live Browser Demo — Click to play docs/demo.mp4](docs/demo-thumbnail.png)](docs/demo.mp4)
 
-**[Play full walkthrough (`docs/demo.mp4`, ~64s, 1280×720 H.264)](docs/demo.mp4)** — covers Sign In, homepage discovery, natural-language Genie AI chat with live MCP tool traces, restaurant menus, basket & explicit confirmation gate, safe test order placement with SSE live tracking, and group ordering.
+**[Watch Twiggy Genie Demo (`docs/demo.mp4`, 2m13s, 1280×720 H.264, 3.9 MB)](docs/demo.mp4)**
 
-> *Transparency note:* Recorded against the latest build (`f8946cd`) running locally with `LLM_PROVIDER=local` and a disposable test user to avoid placing live orders, polluting Supabase, or consuming Gemini API quota.
+Recorded directly from a continuous real-browser session (Chrome CDP screencast, smooth cursor movement, typing, scrolling, and real API calls — no slideshow or mocked responses):
+
+1. **Sign In** — `Lightfall` + WebGL glass `ReflectiveCard` login (password masked).
+2. **Dashboard** — `PillNav`, `StarBorder`, `PixelMagnetCursor` swarm, and `SpotlightCard` hover glow.
+3. **Genie AI Chat** — types *"Find me a spicy vegetarian meal under ₹300, without peanuts."*, showing live 6-tool MCP execution (`search_restaurants → get_menu ×3 → add_to_cart → preview_order`) returning a verified ₹298 preview.
+4. **Restaurants & Menu** — browses kitchens, opens Tadka Cafe 73, and adds a second safe dish to create a multi-restaurant basket.
+5. **Multi-Restaurant Cart & Order Preview** — generates a single-use `confirmation_id` across both kitchens (`₹774`).
+6. **Automatic Thermal Receipt Printer** — clicking **Approve & Place Order** automatically feeds a live 80mm thermal receipt with barcode and interactive tear-off.
+7. **Live Order Tracking** — consolidated checkout (`CHK-*`) with independent child orders (`ORD-*`) progressing live over SSE (`PLACED → ACCEPTED`).
+
+> *Transparency note:* Recorded locally against Docker PostgreSQL (`120` restaurants, `3,000` dishes) with `LLM_PROVIDER=local` and a disposable demo account to avoid touching production Supabase or consuming Gemini API quota. Credentials and tokens are never exposed.
 
 ---
 
 ## Screenshots
 
-### Landing & Navigation (`PillNav` + `StarBorder` on Group & Genie AI)
-![Twiggy Genie Landing Page](docs/screenshots/current_02_home.png)
+### Dashboard & Navigation (`PillNav` · `SpotlightCard` · `PixelMagnetCursor`)
+![Twiggy Genie Dashboard](docs/screenshots/02-dashboard.png)
 
-### Genie AI Conversation & Live MCP Tool Trace
-![Genie AI Assistant with MCP Tool Trace](docs/screenshots/current_03_genie_ai.png)
+### Genie AI Conversation & Live MCP Tool Execution Trace
+![Genie AI Chat with Live MCP Trace](docs/screenshots/03-genie-ai.png)
 
-### Restaurant Discovery & Menu (`ReflectiveCard` Hero + Safety Badges)
+### Restaurant Discovery & Menu (`ReflectiveCard` Banner · 46 Distinct Dish Photos)
 | Explore Restaurants | Restaurant Menu |
 | :---: | :---: |
-| ![Explore Restaurants](docs/screenshots/current_04_restaurants.png) | ![Restaurant Detail and Menu](docs/screenshots/current_05_menu.png) |
+| ![Explore Restaurants](docs/screenshots/04-restaurants.png) | ![Tadka Cafe 73 Menu](docs/screenshots/05-menu.png) |
 
-### Cart, Confirmation Security Gate & Live Order Tracking (SSE)
-| Basket & Explicit Confirmation Gate | Live Order Tracking |
+### Multi-Restaurant Checkout, Automatic Thermal Receipt & Live Tracking
+| Multi-Restaurant Cart & Confirmation Gate | Auto Thermal Receipt Printer (80mm) |
 | :---: | :---: |
-| ![Cart and Order Preview](docs/screenshots/current_06_cart_checkout.png) | ![Live Order Tracking](docs/screenshots/current_07_orders.png) |
+| ![Multi-Restaurant Cart and Preview](docs/screenshots/06-cart-preview.png) | ![Automatic Thermal Receipt Printer](docs/screenshots/07-receipt-printer.png) |
 
-### Group Ordering, Sign In & Mobile Responsive View
-| Group Ordering | Sign In (`Lightfall` + WebGL2 `ReflectiveCard`) | Mobile (`390×844`) |
+### Order Tracking, Group Ordering & Sign In
+| Live Order Tracking (SSE) | Group Ordering | Sign In |
 | :---: | :---: | :---: |
-| ![Group Ordering](docs/screenshots/current_08_group.png) | ![Sign In Page](docs/screenshots/current_01_auth.png) | ![Mobile Homepage](docs/screenshots/current_09_mobile_home.png) |
+| ![Live Order Tracking](docs/screenshots/08-order-tracking.png) | ![Group Ordering](docs/screenshots/09-group-ordering.png) | ![Sign In Page](docs/screenshots/01-login.png) |
 
 ---
 
 ## Key Features
 
-- **Natural-language ordering & multi-turn memory:** Discovers kitchens, filters menus, replaces/decrements cart quantities via coreference (`"Make that three."`, `"Actually, remove one."`), and never mutates carts on ambiguous or negative follow-ups.
-- **Remote MCP server with exactly 8 tools:** Official `mcp==1.30.0` Streamable HTTP (`/mcp`, protocol `2025-11-25`) exposing `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order` — zero `user_id` parameters; identity bound strictly from Bearer JWT.
-- **Multi-restaurant atomic checkout:** One shared basket spawns a parent checkout (`CHK-*`) and independent restaurant child orders (`ORD-*`) in a single ACID transaction with full rollback on failure and isolated single-child cancellation.
-- **Secure group ordering:** Shareable 192-bit invite links with scoped hashed guest tokens, per-participant diet/allergen enforcement (authenticated users cannot downgrade saved restrictions), privacy redaction for unjoined viewers, and owner-only checkout.
-- **Deterministic safety guardrails:** Backend-enforced `veg`/`jain`/`egg`/`nonveg` rules (with dish-name contradiction checks), allergen blocking, automatic profile budget enforcement, closed-restaurant & 35 km delivery-area checks, clause-scoped prompt-injection sanitization, single-use expiring `confirmation_id` with SHA-256 cart fingerprint, and separate `> ₹2,000` high-value approval.
-- **Hinglish & multi-language support:** Detects English, Hinglish, and Hindi; responds naturally while rejecting bare `"haan"` / `"yes"` confirmations without an explicit preview and approval.
-- **Cross-browser voice ordering:** Uses native Web Speech API when available and automatically falls back on unsupported or blocked browsers (e.g., Firefox / Brave Shields) to `MediaRecorder` + authenticated server-side Gemini transcription (in-memory only, rate-limited `20/60s`, never written to disk/DB). Includes customizable TTS voice playback and language dropdown.
-- **Live order tracking & lifecycle:** Real-time Server-Sent Events (SSE) progress (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) with strict transition validation and cancellation restricted to `PLACED`/`ACCEPTED`.
+- **Natural-language ordering & multi-turn memory:** Discovers kitchens, filters menus, replaces/decrements cart quantities via coreference, and rejects bare `"yes"` / `"haan"` confirmations without an explicit preview.
+- **46 distinct local dish photographs:** Every one of the 46 base dishes across all 3,000 menu entries maps 1-to-1 to a verified, CC-licensed local photo (zero cross-dish duplicates, zero hotlinks, attributed in `frontend/public/images/dishes/ATTRIBUTION.json`).
+- **Interactive UI polish:** React Bits-inspired `SpotlightCard` hover glow & border catch across dish/restaurant/homepage picture cards, global `PixelMagnetCursor` swarm, `PillNav`, `StarBorder`, `Lightfall`, WebGL `ReflectiveCard`, and automatic tear-off `ReceiptPrinter` (`Copy text` + `Download .txt`).
+- **Multi-restaurant atomic checkout:** One basket creates a parent checkout (`CHK-*`) and independent restaurant child orders (`ORD-*`) in a single ACID transaction with isolated per-child cancellation.
+- **Secure group ordering:** Shareable 192-bit invite links, scoped hashed guest tokens, per-participant diet/allergen enforcement (authenticated users cannot downgrade saved restrictions), and host-only final checkout.
+- **Hinglish & cross-browser voice ordering:** Supports English, Hinglish, and Hindi; native Web Speech API with automatic `MediaRecorder` + authenticated server-side Gemini fallback (in-memory only, rate-limited, never stored) and TTS playback.
+- **Real-time order tracking:** Server-Sent Events (SSE) push `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` transitions with cancellation allowed only in `PLACED`/`ACCEPTED`.
 
 ---
 
-## Architecture
+## Architecture Overview
 
 ```mermaid
 flowchart LR
@@ -84,8 +102,7 @@ flowchart LR
     MCP --> DB
 ```
 
-- Shared deterministic service layer enforces authentication, ownership, guardrails, ETA/billing, and confirmation locks identically for REST, internal Genie AI, and external MCP clients.
-- See [ARCHITECTURE.md](ARCHITECTURE.md) for sequence diagrams, ER schema, confirmation state machine, and engineering trade-offs.
+See **[ARCHITECTURE.md](ARCHITECTURE.md)** for full sequence diagrams, ER schema, confirmation state machine, and engineering trade-offs.
 
 ---
 
@@ -93,17 +110,56 @@ flowchart LR
 
 | Layer | Technologies |
 | --- | --- |
-| **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS, `lucide-react`, `motion` |
-| **Backend** | Python 3.12, FastAPI, SQLAlchemy 2 (asyncpg/psycopg), Alembic, PyJWT, bcrypt |
-| **Database** | PostgreSQL 16 (local Docker) / Supabase PostgreSQL (Mumbai `ap-south-1`), `120` restaurants & `3,000` dishes |
-| **AI & MCP** | `mcp==1.30.0` (FastMCP Streamable HTTP `/mcp`), `google-genai` (`gemini-3.5-flash-lite`), deterministic local fallback |
-| **Deployment** | Vercel (frontend), Render (API + separate MCP service), Supabase (PostgreSQL) |
+| **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS, `lucide-react`, `motion`, HTML5 Canvas / WebGL |
+| **Backend** | Python 3.12, FastAPI, SQLAlchemy 2 (`asyncpg` / `psycopg`), Alembic, PyJWT, bcrypt |
+| **Database** | PostgreSQL 16 (local Docker) / Supabase PostgreSQL (`ap-south-1`), `120` restaurants & `3,000` dishes |
+| **AI & MCP** | `mcp==1.30.0` (FastMCP Streamable HTTP `/mcp`), `google-genai`, deterministic local fallback |
+| **Deployment** | Vercel (frontend), Render (API + separate MCP server), Supabase (PostgreSQL) |
+
+---
+
+## MCP Integration (8 Authenticated Tools)
+
+Streamable HTTP endpoint: **`/mcp`** (protocol `2025-11-25`). Zero `user_id` parameters — identity is extracted strictly from the verified Bearer JWT (`POST /api/eval/token` or `/api/auth/login`).
+
+| Tool | Purpose |
+| --- | --- |
+| `search_restaurants` | Filter open kitchens by city, cuisine, diet, excluded allergens, price, and spice |
+| `get_menu` | Retrieve restaurant dishes annotated with per-user safety flags |
+| `add_to_cart` | Add, replace, or remove items (`operation`: `add` / `set` / `remove`) with atomic upserts |
+| `view_cart` | Inspect single or multi-restaurant basket, fees, tax, budget status, and ETA |
+| `preview_order` | Revalidate all guardrails and issue a single-use expiring `confirmation_id` |
+| `place_order` | Execute order placement only with valid `confirmation_id` (and `high_value_confirmed` if `> ₹2,000`) |
+| `track_order` | Read live order status, lifecycle history, and ETA (owner-scoped) |
+| `cancel_order` | Cancel own order while in `PLACED` or `ACCEPTED` status |
+
+---
+
+## Security & Safety Guardrails
+
+- **Dietary & allergen enforcement:** Backend blocks `veg`/`jain`/`egg`/`nonveg` violations, structured allergen conflicts, and contradictory dish names (e.g., *Peanut Chutney Idli* with empty allergen array).
+- **Budget & service area:** Automatically enforces saved profile budget against full total (subtotal + delivery + 5% tax) and rejects closed kitchens or out-of-area destinations (`> 35 km`).
+- **Two-step confirmation gate:** Single-use expiring `confirmation_id` bound to user JWT and SHA-256 cart fingerprint; orders above `₹2,000` require a separate `high_value_confirmed=true` approval.
+- **Auth, isolation & resilience:** Per-user JWT isolation on REST, SSE, and MCP; clause-scoped prompt-injection sanitization; secret-redacted HTTP `503` on database outages.
+
+---
+
+## Deployment Links
+
+| Service | Host | URL |
+| --- | --- | --- |
+| **Frontend Web App** | Vercel | https://twiggy-genie-gamma-ten.vercel.app |
+| **Commerce API Health** | Render | https://twiggy-genie-api-1rp8.onrender.com/health |
+| **MCP Server Health** | Render | https://twiggy-genie-5nsi.onrender.com/health |
+| **MCP Streamable HTTP** | Render | `https://twiggy-genie-5nsi.onrender.com/mcp` |
+
+> *Cold-start note:* Render free-tier services sleep when idle; allow ~15–35s for the first wake-up request.
 
 ---
 
 ## Quick Start
 
-> Full Linux/macOS/Windows instructions, all environment variables, API endpoints, and troubleshooting live in **[docs/SETUP.md](docs/SETUP.md)**.
+> Full Linux/macOS/Windows setup, env vars, MCP client configs, and troubleshooting live in **[docs/SETUP.md](docs/SETUP.md)**.
 
 ```bash
 git clone <YOUR_REPOSITORY_URL> twiggy-genie && cd twiggy-genie
@@ -124,47 +180,8 @@ cd backend  && ./.venv/bin/uvicorn app.mcp_server.server:app --port 8001 # MCP S
 cd frontend && npm run dev                                               # Web UI (:5173)
 ```
 
-Key env vars (never commit real values): `DATABASE_URL`, `SYNC_DATABASE_URL`, `JWT_SECRET_KEY`, `MCP_SERVER_URL`, `MCP_ALLOWED_HOSTS`, `CORS_ORIGINS`, `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `DATASET_PATH`, and frontend-only `VITE_API_BASE_URL`. *(Competition dataset files are gitignored; provision them under `dataset/` or set `DATASET_PATH`.)*
-
 ---
 
-## Evaluation & Quality
+## Contributors
 
-Latest verified **zero-Gemini** adversarial evaluation (`2026-12-24`, `LLM_PROVIDER=local`, `GEMINI_API_KEY=""`):
-
-| Suite | Result | Notes |
-| --- | --- | --- |
-| **Adversarial suite (49 checks, semantic grade)** | **`47 PASS · 1 FAIL · 0 BLOCKED · 1 NOT TESTED`** | `0` backend safety violations; `12/12` `A01`–`A12` semantic pass; `TASK2`/`TASK8`/`TASK14` fixed |
-| **Remediation regression suite (`pytest`)** | **`23 / 23 PASS`** | Confirmation/HV separation, concurrency, coreference, prompt-injection variants, ETA clamping |
-| **Deterministic backend `pytest` suite** | **`86 passed, 2 deselected`** | Excludes live Gemini tests, 2 voice-key-gated tests, and 1 pre-existing unordered-query flake in `test_group_ordering.py` |
-| **Live Gemini LLM evaluation** | **`NOT TESTED` (`0 / 12` pts)** | API quota exhausted; historical Dec 22 results are **not** credited |
-
-- **Official rubric scorecard (zero-Gemini):** **`81.5 / 100` core** + **`+16.5 / 30` verified bonus** = **`98.0 / 100` capped** (with live Gemini awarded **`0 / 12`**).
-- **Known gap (`TASK4`):** Optional/default dish modifiers & add-on allergen stripping are not yet implemented (`models.py:Dish` and `add_to_cart` have no modifier schema).
-- Full evidence & reproducible runner: **[audit/FINAL_AUDIT_REPORT.md](audit/FINAL_AUDIT_REPORT.md)** · **[audit/final_adversarial_eval/](audit/final_adversarial_eval/)**.
-
----
-
-## Deployment & Live Links
-
-| Service | Host | URL |
-| --- | --- | --- |
-| **Frontend Web App** | Vercel | https://twiggy-genie-gamma-ten.vercel.app |
-| **Commerce API Health** | Render | https://twiggy-genie-api-1rp8.onrender.com/health |
-| **MCP Server Health** | Render | https://twiggy-genie-5nsi.onrender.com/health |
-| **MCP Streamable HTTP Endpoint** | Render | `https://twiggy-genie-5nsi.onrender.com/mcp` |
-
-> *Cold-start note:* Render free-tier services sleep when idle; allow ~15–35s for the first wake-up request.
-
-**Connect any MCP client:** Obtain a Bearer JWT via `POST /api/eval/token` (or `/api/auth/login`), select **Streamable HTTP** transport, point to `https://twiggy-genie-5nsi.onrender.com/mcp`, and pass `Authorization: Bearer <TOKEN>`. Ready-to-copy MCP Inspector, Claude Desktop, and Cursor configs are in **[docs/SETUP.md](docs/SETUP.md)**.
-
----
-
-## Contributors & Project Info
-
-Built by **Dhaksin Kaarthick** for the **Twiggy Genie** AI & MCP food-ordering challenge.
-
-- Repository: [Dhaksin-Kaarthick/twiggy-genie](https://github.com/Dhaksin-Kaarthick/twiggy-genie)
-- Deep architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
-- Detailed setup & API guide: [docs/SETUP.md](docs/SETUP.md)
-- Competition audit index: [audit/FINAL_AUDIT_REPORT.md](audit/FINAL_AUDIT_REPORT.md)
+Built by **Dhaksin Kaarthick** for the **Twiggy Genie** AI & MCP food-ordering challenge · [Repository](https://github.com/Dhaksin-Kaarthick/twiggy-genie)
