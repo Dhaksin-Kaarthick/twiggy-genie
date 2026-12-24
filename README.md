@@ -8,7 +8,7 @@ Order across multiple kitchens in English, Hinglish, or Hindi — with distinct 
 
 <p>
   <a href="https://twiggy-genie-gamma-ten.vercel.app"><strong>Launch Live App</strong></a> ·
-  <a href="docs/demo.mp4"><strong>Watch Demo (2m13s)</strong></a> ·
+  <a href="docs/demo-receipt.mp4"><strong>Watch Demo (1m28s)</strong></a> ·
   <a href="ARCHITECTURE.md"><strong>Architecture</strong></a> ·
   <a href="audit/FINAL_AUDIT_REPORT.md"><strong>Audit Report</strong></a> ·
   <a href="docs/SETUP.md"><strong>Setup Guide</strong></a>
@@ -35,9 +35,9 @@ Ordering food with dietary restrictions, food allergies, or a tight budget still
 
 ## Product Demo
 
-[![Twiggy Genie Live Browser Demo — Click to play docs/demo.mp4](docs/demo-thumbnail.png)](docs/demo.mp4)
+[![Twiggy Genie Live Browser Demo & Thermal Receipt Printer — Click to play docs/demo-receipt.mp4](docs/demo-thumbnail.png)](docs/demo-receipt.mp4)
 
-**[Watch Twiggy Genie Demo (`docs/demo.mp4`, 2m13s, 1280×720 H.264, 3.9 MB)](docs/demo.mp4)**
+**[Watch Featured Demo: Ordering & Thermal Bill Receipt (`docs/demo-receipt.mp4`, 1m28s, 1280×720 H.264, 6.7 MB)](docs/demo-receipt.mp4)** · [Extended Walkthrough (`docs/demo.mp4`, 2m13s, 3.9 MB)](docs/demo.mp4)
 
 Recorded directly from a continuous real-browser session (Chrome CDP screencast, smooth cursor movement, typing, scrolling, and real API calls — no slideshow or mocked responses):
 
