@@ -4,15 +4,17 @@ import { api, setToken } from '../api';
 import { User } from '../types';
 import { BrandLogo, LeafAccent } from './Botanicals';
 import Lightfall from './Lightfall';
+import ReflectiveCard from './ReflectiveCard';
 
 interface Props {
   onAuthenticated: (user: User) => void;
+  signedOut?: boolean;
 }
 
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
 const ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
 
-export default function AuthModal({ onAuthenticated }: Props) {
+export default function AuthModal({ onAuthenticated, signedOut = false }: Props) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -75,9 +77,27 @@ export default function AuthModal({ onAuthenticated }: Props) {
           lightMode
         />
       </div>
-      <div className="relative z-10 w-full max-w-5xl bg-white border border-[#E9EDE5] rounded-4xl shadow-soft overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+      <div className="relative z-10 w-full max-w-5xl">
+        <ReflectiveCard
+          engine="webgl"
+          flush
+          theme="light"
+          tint="#f4faf0"
+          metalness={0.85}
+          roughness={0.28}
+          blurStrength={6}
+          shine={0.95}
+          bevel={3}
+          glare={0.45}
+          enableTilt
+          tiltStrength={4}
+          width="100%"
+          height="auto"
+          radius={32}
+        >
+        <div className="w-full border border-[#E9EDE5]/80 rounded-4xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
         {/* Left Botanical Editorial Panel */}
-        <div className="hidden lg:flex lg:col-span-6 bg-[#DCEFD0] p-10 flex-col justify-between relative overflow-hidden">
+        <div className="hidden lg:flex lg:col-span-6 bg-[#DCEFD0]/85 backdrop-blur-sm p-10 flex-col justify-between relative overflow-hidden">
           <LeafAccent className="w-56 h-56 absolute -top-8 -right-8 opacity-90" />
           <LeafAccent className="w-44 h-44 absolute -bottom-10 -left-10 rotate-180 opacity-70" />
 
@@ -127,7 +147,13 @@ export default function AuthModal({ onAuthenticated }: Props) {
         </div>
 
         {/* Right Form Panel */}
-        <div className="lg:col-span-6 p-7 sm:p-10 flex flex-col justify-center bg-white">
+        <div className="lg:col-span-6 p-7 sm:p-10 flex flex-col justify-center bg-white/85 backdrop-blur-sm">
+          {signedOut && mode === 'login' && (
+            <div className="mb-5 flex items-center gap-2 rounded-2xl bg-[#E9F2E3] border border-[#DCEFD0] px-4 py-2.5 text-xs font-medium text-[#355C36]">
+              <CheckCircle2 className="w-4 h-4 text-[#75B64A] shrink-0" />
+              <span>You have been signed out safely. Sign back in anytime.</span>
+            </div>
+          )}
           <div className="lg:hidden flex items-center gap-3 mb-6">
             <BrandLogo size={38} />
             <div>
@@ -292,6 +318,8 @@ export default function AuthModal({ onAuthenticated }: Props) {
             </p>
           </div>
         </div>
+        </div>
+        </ReflectiveCard>
       </div>
     </div>
   );

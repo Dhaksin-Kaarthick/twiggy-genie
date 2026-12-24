@@ -24,6 +24,7 @@ import {
 import { Dish, EvalSummary, Restaurant, User } from '../types';
 import { DietDot, LeafAccent, SprigDivider } from './Botanicals';
 import DishImage from './DishImage';
+import ReflectiveCard from './ReflectiveCard';
 
 export interface PopularDishItem {
   dish: Dish;
@@ -256,11 +257,22 @@ export default function HomePage({
           className="flex gap-5 overflow-x-auto no-scrollbar pb-3 snap-x snap-mandatory"
         >
           {featuredRestaurants.map((r) => (
-            <button
-              key={r.id}
-              onClick={() => onOpenRestaurant(r)}
-              className="group snap-start shrink-0 w-[280px] sm:w-[305px] bg-white border border-[#E9EDE5] rounded-3xl overflow-hidden text-left shadow-card hover:shadow-lift transition duration-300 flex flex-col"
-            >
+            <div key={r.id} className="snap-start shrink-0 w-[280px] sm:w-[305px]">
+              <ReflectiveCard
+                engine="css"
+                flush
+                theme="light"
+                glare={0.48}
+                enableTilt
+                tiltStrength={6}
+                width="100%"
+                height="100%"
+                radius={24}
+              >
+                <button
+                  onClick={() => onOpenRestaurant(r)}
+                  className="group w-full h-full bg-white/95 border border-[#E9EDE5] rounded-3xl overflow-hidden text-left flex flex-col"
+                >
               <div className="relative aspect-[4/3] bg-[#F7F9F4] overflow-hidden">
                 <DishImage
                   src={getRestaurantImage(r)}
@@ -306,7 +318,9 @@ export default function HomePage({
                   </span>
                 </div>
               </div>
-            </button>
+                </button>
+              </ReflectiveCard>
+            </div>
           ))}
         </div>
       </section>
@@ -332,10 +346,19 @@ export default function HomePage({
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {popularDishes.slice(0, 8).map(({ dish, restaurant }) => (
-            <div
+            <ReflectiveCard
               key={dish.id}
-              className="group bg-white border border-[#E9EDE5] rounded-3xl p-3 sm:p-4 shadow-card hover:shadow-lift transition duration-300 flex flex-col"
+              engine="css"
+              flush
+              theme="light"
+              glare={0.48}
+              enableTilt
+              tiltStrength={6}
+              width="100%"
+              height="100%"
+              radius={24}
             >
+              <div className="group h-full bg-white/95 border border-[#E9EDE5] rounded-3xl p-3 sm:p-4 flex flex-col">
               <button
                 onClick={() => onOpenRestaurant(restaurant)}
                 className="relative rounded-2xl overflow-hidden bg-[#F7F9F4] aspect-square mb-3.5 text-left"
@@ -391,7 +414,8 @@ export default function HomePage({
                   </button>
                 </div>
               </div>
-            </div>
+              </div>
+            </ReflectiveCard>
           ))}
         </div>
       </section>

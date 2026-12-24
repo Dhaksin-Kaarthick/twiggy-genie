@@ -13,6 +13,7 @@ import { formatPriceBand, getDishFallbackImage, getDishImage, getRestaurantImage
 import { Dish, Restaurant } from '../types';
 import { DietDot, LeafAccent } from './Botanicals';
 import DishImage from './DishImage';
+import ReflectiveCard from './ReflectiveCard';
 
 interface Props {
   restaurant: Restaurant;
@@ -71,7 +72,24 @@ export default function RestaurantDetailPage({
       </div>
 
       {/* Large Restaurant Banner */}
-      <div className="rounded-4xl bg-[#E9F2E3] border border-[#DCEFD0] overflow-hidden relative">
+      <ReflectiveCard
+        engine="webgl"
+        flush
+        theme="light"
+        tint="#ebf4e4"
+        metalness={0.85}
+        roughness={0.3}
+        blurStrength={6}
+        shine={0.9}
+        bevel={3}
+        glare={0.4}
+        enableTilt
+        tiltStrength={3}
+        width="100%"
+        height="auto"
+        radius={32}
+      >
+        <div className="rounded-4xl bg-[#E9F2E3]/80 backdrop-blur-sm border border-[#DCEFD0] overflow-hidden relative">
         <LeafAccent className="w-52 h-52 absolute -left-8 -bottom-10 opacity-60" />
         <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
           <div className="lg:col-span-7 p-6 sm:p-10 space-y-4 relative z-10">
@@ -130,7 +148,8 @@ export default function RestaurantDetailPage({
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      </ReflectiveCard>
 
       {/* Menu Controls */}
       <div className="bg-white border border-[#E9EDE5] rounded-3xl p-4 sm:p-5 shadow-card flex flex-wrap items-center justify-between gap-3">
@@ -185,10 +204,19 @@ export default function RestaurantDetailPage({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((d) => (
-            <div
+            <ReflectiveCard
               key={d.id}
-              className="bg-white border border-[#E9EDE5] rounded-3xl p-4 shadow-card hover:shadow-lift transition flex flex-col"
+              engine="css"
+              flush
+              theme="light"
+              glare={0.48}
+              enableTilt
+              tiltStrength={6}
+              width="100%"
+              height="100%"
+              radius={24}
             >
+              <div className="h-full bg-white/95 border border-[#E9EDE5] rounded-3xl p-4 flex flex-col">
               <div className="relative rounded-2xl overflow-hidden bg-[#F7F9F4] aspect-[4/3] mb-3.5">
                 <DishImage
                   src={getDishImage(d)}
@@ -266,7 +294,8 @@ export default function RestaurantDetailPage({
                   </button>
                 </div>
               </div>
-            </div>
+              </div>
+            </ReflectiveCard>
           ))}
         </div>
       )}

@@ -4,6 +4,7 @@ import { formatPriceBand, getRestaurantImage } from '../lib/media';
 import { Restaurant } from '../types';
 import { LeafAccent } from './Botanicals';
 import DishImage from './DishImage';
+import ReflectiveCard from './ReflectiveCard';
 
 interface Props {
   cities: string[];
@@ -211,11 +212,22 @@ export default function RestaurantsPage({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {sorted.map((r) => (
-            <button
+            <ReflectiveCard
               key={r.id}
-              onClick={() => onOpenRestaurant(r)}
-              className="group bg-white border border-[#E9EDE5] rounded-3xl overflow-hidden text-left shadow-card hover:shadow-lift hover:-translate-y-0.5 transition duration-300 flex flex-col"
+              engine="css"
+              flush
+              theme="light"
+              glare={0.48}
+              enableTilt
+              tiltStrength={6}
+              width="100%"
+              height="100%"
+              radius={24}
             >
+              <button
+                onClick={() => onOpenRestaurant(r)}
+                className="group w-full h-full bg-white/95 border border-[#E9EDE5] rounded-3xl overflow-hidden text-left flex flex-col"
+              >
               <div className="relative aspect-[16/10] overflow-hidden bg-[#F7F9F4]">
                 <DishImage
                   src={getRestaurantImage(r)}
@@ -266,7 +278,8 @@ export default function RestaurantsPage({
                   </span>
                 </div>
               </div>
-            </button>
+              </button>
+            </ReflectiveCard>
           ))}
         </div>
       )}

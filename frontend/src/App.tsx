@@ -36,6 +36,7 @@ import GroupOrderPage from './components/GroupOrderPage';
 import HomePage, { PopularDishItem } from './components/HomePage';
 import LatticeLoader from './components/LatticeLoader';
 import OrderTracker from './components/OrderTracker';
+import PillNav from './components/PillNav';
 import RestaurantDetailPage from './components/RestaurantDetailPage';
 import RestaurantsPage from './components/RestaurantsPage';
 import StarBorder from './components/StarBorder';
@@ -810,10 +811,12 @@ export default function App() {
     }
   };
 
+  const [justSignedOut, setJustSignedOut] = useState(false);
   const logout = () => {
     ++cartReqSeqRef.current;
     setToken(null);
     setUser(null);
+    setJustSignedOut(true);
     setCart(null);
     setCartLoading(false);
     setCartError(null);
@@ -919,7 +922,15 @@ export default function App() {
   }
 
   if (!user) {
-    return <AuthModal onAuthenticated={(u) => setUser(u)} />;
+    return (
+      <AuthModal
+        signedOut={justSignedOut}
+        onAuthenticated={(u) => {
+          setJustSignedOut(false);
+          setUser(u);
+        }}
+      />
+    );
   }
 
   const primaryLinks: { id: 'home' | 'restaurants' | 'explore' | 'about' | 'blog' | 'faq'; label: string }[] = [
@@ -970,28 +981,41 @@ export default function App() {
             </div>
           </button>
 
-          {/* Middle: Desktop Nav */}
-          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-7">
-            {primaryLinks.map((link) => {
-              const active =
-                (link.id === 'home' && view === 'home') ||
-                (link.id === 'restaurants' && (view === 'restaurants' || view === 'restaurant'));
-              return (
-                <button
-                  key={link.id}
-                  onClick={() => navigate(link.id)}
-                  className={`text-sm font-medium transition relative py-1 ${
-                    active ? 'text-[#355C36]' : 'text-[#858B80] hover:text-[#355C36]'
-                  }`}
-                >
-                  {link.label}
-                  {active && (
-                    <span className="absolute left-0 right-0 -bottom-0.5 h-0.5 rounded-full bg-[#75B64A]" />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Middle: Desktop PillNav */}
+          <div className="hidden lg:flex flex-1 justify-center min-w-0">
+            <PillNav
+              items={primaryLinks.map((link) => ({
+                label: link.label,
+                href: `#${link.id}`,
+                ariaLabel: link.label,
+              }))}
+              activeHref={
+                view === 'restaurants' || view === 'restaurant'
+                  ? '#restaurants'
+                  : view === 'home'
+                  ? '#home'
+                  : undefined
+              }
+              onItemClick={(item, _idx, e) => {
+                e.preventDefault();
+                const id = (item.href || '').replace('#', '') as typeof primaryLinks[number]['id'];
+                if (id) navigate(id);
+              }}
+              theme="light"
+              layout="joined"
+              itemStyle="pill"
+              hoverEffect="fill"
+              indicator="dot"
+              surface="glass"
+              size="sm"
+              highlightColor="#355C36"
+              highlightTextColor="#FFFFFF"
+              barColor="rgba(233, 242, 227, 0.78)"
+              textColor="#355C36"
+              collapse="never"
+              ariaLabel="Primary navigation"
+            />
+          </div>
 
           {/* Right: Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2">
