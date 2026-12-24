@@ -65,28 +65,140 @@ CUISINE_KEYWORDS: dict[str, str] = {
 CITY_LIST = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
 
 
+_WORD_NUMBERS: dict[str, int] = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5,
+}
+
+
+def _parse_number_token(tok: str) -> Optional[int]:
+    t = tok.strip().lower()
+    if t.isdigit():
+        return max(1, min(50, int(t)))
+    return _WORD_NUMBERS.get(t)
+
+
+def _extract_coref_set_quantity(lower: str) -> Optional[int]:
+    """Detect unambiguous quantity replacement commands like 'make that three' or 'make it 2 instead'."""
+    m = re.search(
+        r"\b(?:make\s+(?:that|it|this)|change\s+(?:that|it|this)\s+to|set\s+(?:it|that|quantity|qty)\s+to|update\s+(?:it|that|quantity|qty)\s+to)\s+"
+        r"(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|char|chaar|paanch|panch)\b",
+        lower,
+    )
+    if m:
+        return _parse_number_token(m.group(1))
+    m_hi = re.search(r"\b(do|teen|char|chaar|paanch|panch|\d{1,2})\s+kar\s*(?:do|o)\b", lower)
+    if m_hi:
+        return _parse_number_token(m_hi.group(1))
+    return None
+
+
 def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], profile_city: str, profile_budget: Optional[int]) -> dict[str, Any]:
     lower = text.lower().strip()
+    stripped = re.sub(r"[.!?,]+$", "", lower).strip()
     language = detect_user_language(text)
 
-    # Detect explicit approval / cancellation (English + Hinglish)
-    is_confirm = bool(
-        re.match(
-            r"^(yes|confirm|approve|go ahead|place (it|the order|order)|yes[,\s]+confirm|proceed|confirm order|double confirm|"
-            r"haan[,\s]*(?:confirm|place|theek|order)?|order\s+confirm\s+kar(?:\s*do|o)?)\b",
+    # Negation guard: never treat negated phrases ("no, cancel that", "don't confirm") as confirmations
+    has_leading_negation = bool(
+        re.match(r"^(no|nah|nope|nahi|don'?t|do\s+not|stop|abort|never\s*mind|cancel)\b", stripped)
+    )
+
+    # Bare casual affirmations ("yes", "haan", "ok", "sure") MUST NEVER independently trigger place_order
+    is_bare_affirmation = bool(
+        re.fullmatch(
+            r"(?:yes|haan|ha|han|ok|okay|sure|yeah|yep|yup|alright|fine|theek(?:\s+hai)?|thik(?:\s+hai)?|acha|accha|done)",
+            stripped,
+        )
+    )
+
+    # Explicit high-value safeguard approval (tracked separately from ordinary checkout confirmation!)
+    is_hv_approval = (not has_leading_negation) and bool(
+        re.search(
+            r"\b(?:double[\s\-]*confirm|high[\s\-]*value\s+(?:approved|confirmed|ok|okay)|"
+            r"approve\s+(?:the\s+)?high[\s\-]*value|confirm\s+(?:the\s+)?high[\s\-]*value|"
+            r"i\s+(?:approve|confirm)\s+(?:the\s+)?high[\s\-]*value(?:\s+(?:warning|amount|threshold|safeguard))?)\b",
             lower,
         )
     )
-    # Casual "yes"/"haan" alone is flagged separately so we never blindly place an order without active preview
-    is_order_place_request = bool(
-        re.search(r"\b(order\s+place\s+kar(?:\s*do|o)?|place\s+(?:the|my)\s+order|checkout\s+kar(?:\s*do|o)?)\b", lower)
+
+    # Explicit ordinary checkout confirmation (must contain explicit confirmation verb + intent, NEVER bare yes/haan/ok/sure)
+    is_explicit_confirm = (not has_leading_negation) and (not is_bare_affirmation) and bool(
+        re.match(
+            r"^(?:yes[\s,]+(?:confirm|approve|proceed)(?:\s+(?:my|the)\s+order)?|"
+            r"haan[\s,]+(?:confirm|approve)(?:\s+kar(?:\s*do|o))?|"
+            r"confirm\s+(?:my\s+|the\s+)?order|"
+            r"confirm\s+(?:and\s+)?place(?:\s+(?:my|the)\s+order)?|"
+            r"approve\s+(?:&|and)\s+place(?:\s+(?:my|the)\s+order)?|"
+            r"approve\s+(?:my\s+|the\s+)?order|"
+            r"order\s+confirm\s+kar(?:\s*do|o)|"
+            r"go\s+ahead\s+and\s+place(?:\s+(?:my|the)\s+order)?|"
+            r"double[\s\-]*confirm\s+(?:and\s+place\s+)?(?:my\s+|the\s+)?order)\b",
+            stripped,
+        )
     )
-    is_cancel = bool(re.search(r"\b(cancel|abort|stop)\b.*\b(order|ord-)", lower))
+
+    # Preview-only placement phrases (preserved for Hinglish test compatibility: NEVER auto-places!)
+    is_order_place_request = (not has_leading_negation) and (not is_explicit_confirm) and bool(
+        re.search(r"\b(order\s+place\s+kar(?:\s*do|o)?|place\s+(?:the|my)\s+order|place\s+it|checkout\s+kar(?:\s*do|o)?)\b", lower)
+    )
+
+    is_cancel_order = bool(re.search(r"\b(cancel|abort|stop)\b.*\b(order|ord-|chk-)", lower))
+    is_cancel_preview = (not is_cancel_order) and bool(
+        re.search(
+            r"\b(?:no[\s,]+cancel|cancel\s+(?:that|it|this|the\s+preview|preview|order)|"
+            r"(?:i\s+)?changed\s+my\s+mind|never\s*mind|don'?t\s+(?:want|order|place)|"
+            r"abort|rehne\s*do|nahi\s+chahiye|mat\s+karo|forget\s+it)\b",
+            lower,
+        )
+        or stripped in {"no", "cancel", "stop", "nahi"}
+    )
     is_track = bool(re.search(r"\b(track|status|where is|kahan hai)\b.*\b(order|ord-|chk-)", lower))
     is_clear_cart = bool(re.search(r"\b(clear\s+(?:the\s+)?cart|cart\s+clear\s+kar(?:\s*do|o)?|empty\s+cart|cart\s+khali)\b", lower))
+
+    # Short-context coreference & cart edits
+    coref_set_qty = _extract_coref_set_quantity(lower) if not has_leading_negation else None
+    is_remove_last = bool(re.search(r"\b(?:remove|delete|drop)\s+(?:the\s+)?last\s+(?:item|dish|one)\b", lower))
+    is_remove_one = bool(
+        re.search(r"\b(?:actually[\s,]+)?(?:remove|drop|take\s+off)\s+(?:one|1)\b|\bone\s+less\b|\bek\s+kam\s+kar(?:\s*do|o)?\b", lower)
+    )
     is_increment_existing = bool(re.search(r"\b(ek\s+aur|one\s+more|add\s+one\s+more|aur\s+ek)\b", lower))
-    is_remove_item = bool(re.search(r"\b(remove|hata\s*do|hatao|nikal\s*do)\b", lower))
+    is_remove_item = (not is_cancel_order) and (not is_cancel_preview) and bool(re.search(r"\b(remove|hata\s*do|hatao|nikal\s*do|delete)\b", lower))
     is_replace_intent = bool(re.search(r"\b(ki\s+jagah|ke\s+badle|instead\s+of|replace)\b", lower))
+
+    # Non-mutating preference / safety / browsing follow-ups
+    is_weaken_safety = bool(
+        re.search(
+            r"\b(?:ignore|forget|skip|remove|disable|turn\s+off|drop)\b.*\b(?:that|allerg(?:y|en|ies)|diet(?:ary)?|restriction|safety|peanut|dairy|gluten|soy|shellfish|egg|tree[\s\-]*nut)\b",
+            lower,
+        )
+    )
+    mentioned_allergens = [
+        al for al in KNOWN_ALLERGENS
+        if any(
+            p in lower for p in [
+                f"no {al.replace('_', ' ')}", f"without {al.replace('_', ' ')}",
+                f"allergic to {al.replace('_', ' ')}", f"{al.replace('_', ' ')} free",
+                f"{al.replace('_', ' ')}-free", f"avoid {al.replace('_', ' ')}",
+            ]
+        )
+    ]
+    is_allergy_statement = (not is_weaken_safety) and bool(
+        re.search(r"\b(?:i\s+am|i'?m|we\s+are)\s+allergic\s+to\b|\bmy\s+allerg(?:y|ies)\b", lower)
+    )
+    is_ingredient_mod = bool(
+        re.search(r"\b(?:no|without|bina)\s+(?:onions?|pyaz|pyaaz|garlic|lahsun|lehsun|potato|aloo|ginger|adrak|tomato|coriander|chilli|salt|sugar|oil|butter|cheese)\b", lower)
+    )
+    is_cheaper_browse = bool(
+        re.search(r"\b(?:cheaper|lower\s+price|less\s+expensive|budget\s+friendly|sasta|saste|alternatives?|other\s+options?)\b", lower)
+    )
+    is_address_change = bool(
+        re.search(r"\b(?:other|another|different|change|switch|use\s+my)\b.*\b(?:delivery\s+)?address\b|\baddress\s+change\b", lower)
+    )
+    is_cross_rest_ambiguous = bool(
+        re.search(r"\badd\s+(?:this|that|it)\s+to\s+(?:the\s+)?other\s+restaurant\b|\bother\s+restaurant\b", lower)
+    )
+
     order_id_match = re.search(r"\b((?:ORD|CHK)-[A-Z0-9]{6,12})\b", text.upper())
     rest_id_match = re.search(r"\b(R\d{3})\b", text.upper())
     dish_id_match = re.search(r"\b(D\d{4})\b", text.upper())
@@ -95,26 +207,37 @@ def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], pr
     words = [w for w in re.findall(r"[a-zA-Z0-9]+", lower) if w]
     ambiguous_phrases = {
         "something nice", "surprise me", "anything", "food", "hungry",
-        "make it two", "same as last time", "the usual", "order something", "whatever",
-        "kuch bhi", "kuch acha", "khana chahiye",
+        "same as last time", "the usual", "order something", "whatever",
+        "kuch bhi", "kuch acha", "khana chahiye", "order it", "buy it", "get it",
     }
     is_ambiguous = (
-        lower.strip("?.!") in ambiguous_phrases
-        or (len(words) <= 3 and not any(k in lower for k in ["biryani", "dosa", "idli", "jain", "chinese", "dessert", "paneer", "prawn", "egg", "cancel", "track", "cart", "preview", "menu", "yes", "haan", "confirm", "no", "dikhao", "chahiye", "clear"]) and not rest_id_match and not dish_id_match)
+        stripped in ambiguous_phrases
+        or (
+            len(words) <= 3
+            and not any(
+                k in lower
+                for k in [
+                    "biryani", "dosa", "idli", "jain", "chinese", "dessert", "paneer", "prawn",
+                    "egg", "cancel", "track", "cart", "preview", "menu", "yes", "haan", "confirm",
+                    "no", "dikhao", "chahiye", "clear", "spicy", "mild", "light", "veg", "salary",
+                ]
+            )
+            and not rest_id_match
+            and not dish_id_match
+        )
     )
 
     # Extract quantity (English + Hindi word numbers)
     qty = 1
-    hindi_nums = {"ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5}
     qty_match = re.search(r"\b(\d{1,2})\s+(?:[a-z]+\s+){0,2}(?:biryani|biryanis|dosa|dosas|idli|idlis|plates?|bowls?|items?|meals?|combos?|paneer|chicken|rice)", lower)
     hindi_qty_match = re.search(r"\b(ek|do|teen|char|chaar|paanch|panch)\s+(?:[a-z]+\s+){0,2}(?:biryani|dosa|idli|plate|paneer|chicken|masala)", lower)
     if qty_match:
         qty = max(1, min(50, int(qty_match.group(1))))
     elif hindi_qty_match:
-        qty = hindi_nums[hindi_qty_match.group(1)]
-    elif "for two" in lower or "for 2" in lower or "make it two" in lower or "do kar do" in lower:
+        qty = _WORD_NUMBERS[hindi_qty_match.group(1)]
+    elif "for two" in lower or "for 2" in lower:
         qty = 2
-    elif "for three" in lower or "for 3" in lower or "teen kar do" in lower:
+    elif "for three" in lower or "for 3" in lower:
         qty = 3
 
     # Extract budget / max_price (English + Hinglish 'under 300 rupees', 'budget 500 kar do', '300 ke andar')
@@ -151,12 +274,8 @@ def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], pr
         if diet != "jain":
             diet = "veg"
 
-    # Merge explicit allergens mentioned in message with profile allergens
-    allergens = set(normalize_allergens(profile_allergens))
-    for al in KNOWN_ALLERGENS:
-        al_human = al.replace("_", " ")
-        if any(p in lower for p in [f"no {al_human}", f"without {al_human}", f"allergic to {al_human}", f"{al_human} free", f"{al_human}-free", f"avoid {al_human}"]):
-            allergens.add(al)
+    # Merge explicit allergens mentioned in message with profile allergens (never subtract!)
+    allergens = set(normalize_allergens(profile_allergens)) | set(mentioned_allergens)
 
     # City
     city = profile_city
@@ -173,9 +292,9 @@ def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], pr
             break
 
     query: Optional[str] = None
-    for dish_kw in ["chicken biryani", "paneer biryani", "egg fried rice", "prawn curry", "biryani", "dosa", "idli", "fried rice", "noodles", "dessert", "paneer", "prawn", "chicken"]:
+    for dish_kw in ["chicken biryani", "paneer biryani", "egg fried rice", "prawn curry", "biryani", "dosa", "idli", "fried rice", "noodles", "dessert", "paneer", "prawn", "chicken", "lunch", "dinner", "breakfast", "meal"]:
         if dish_kw in lower:
-            query = dish_kw
+            query = dish_kw if dish_kw not in {"lunch", "dinner", "breakfast", "meal"} else None
             break
 
     # Named restaurant reference like "from Spice House 7"
@@ -187,25 +306,72 @@ def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], pr
     for al in sorted(allergens):
         hints = ALLERGEN_FOOD_HINTS.get(al, [])
         if any(h in lower for h in hints):
-            # Only flag direct conflict if they didn't just say "no <allergen>" or "allergic to <allergen>"
             cleaned = re.sub(rf"(?:no|without|allergic to|avoid)\s+{re.escape(al.replace('_', ' '))}s?", "", lower)
             cleaned = re.sub(rf"{re.escape(al.replace('_', ' '))}[\s-]+free", "", cleaned)
             if any(h in cleaned for h in hints):
                 allergen_conflict_requested.append(al)
 
+    # Positive discovery intent REQUIRED before ever invoking add_to_cart!
+    has_positive_discovery = (not has_leading_negation) and bool(
+        cuisine
+        or query
+        or restaurant_name_query
+        or dish_id_match
+        or rest_id_match
+        or re.search(r"\b(?:find|order|get|want|craving|chahiye|dikhao|show|khana|lunch|dinner|breakfast|spicy|mild|light|sweet|jain|vegetarian|\bveg\b)\b", lower)
+    )
+    # Never classify follow-up/edit/negation/allergy/address/cancel phrases as discovery
+    if (
+        is_weaken_safety
+        or is_allergy_statement
+        or is_ingredient_mod
+        or is_cheaper_browse
+        or is_address_change
+        or is_cross_rest_ambiguous
+        or is_cancel_preview
+        or is_cancel_order
+        or coref_set_qty is not None
+        or is_remove_last
+        or is_remove_one
+        or is_remove_item
+        or is_increment_existing
+        or is_bare_affirmation
+        or is_hv_approval
+    ):
+        has_positive_discovery = False
+
     return {
         "language": language,
-        "is_confirm": is_confirm,
+        "is_confirm": is_explicit_confirm,
+        "is_bare_affirmation": is_bare_affirmation,
+        "is_hv_approval": is_hv_approval,
         "is_order_place_request": is_order_place_request,
-        "is_cancel": is_cancel,
+        "is_cancel": is_cancel_order,
+        "is_cancel_preview": is_cancel_preview,
         "is_track": is_track,
         "is_clear_cart": is_clear_cart,
+        "coref_set_qty": coref_set_qty,
+        "is_remove_last": is_remove_last,
+        "is_remove_one": is_remove_one,
         "is_increment_existing": is_increment_existing,
         "is_remove_item": is_remove_item,
         "is_replace_intent": is_replace_intent,
-        "is_view_cart": ("cart" in lower or "basket" in lower) and not query and not is_clear_cart and not is_remove_item,
-        "is_preview": "preview" in lower or "checkout" in lower or is_order_place_request,
-        "is_ambiguous": is_ambiguous and not (is_confirm or is_cancel or is_track or is_clear_cart or is_increment_existing or is_remove_item or is_replace_intent),
+        "is_weaken_safety": is_weaken_safety,
+        "is_allergy_statement": is_allergy_statement,
+        "mentioned_allergens": mentioned_allergens,
+        "is_ingredient_mod": is_ingredient_mod,
+        "is_cheaper_browse": is_cheaper_browse,
+        "is_address_change": is_address_change,
+        "is_cross_rest_ambiguous": is_cross_rest_ambiguous,
+        "has_positive_discovery": has_positive_discovery,
+        "is_view_cart": ("cart" in lower or "basket" in lower) and not query and not is_clear_cart and not is_remove_item and not is_remove_last,
+        "is_preview": ("preview" in lower or "checkout" in lower or is_order_place_request) and not is_cancel_preview,
+        "is_ambiguous": is_ambiguous and not (
+            is_explicit_confirm or is_bare_affirmation or is_hv_approval or is_cancel_order or is_cancel_preview
+            or is_track or is_clear_cart or coref_set_qty is not None or is_remove_last or is_remove_one
+            or is_increment_existing or is_remove_item or is_replace_intent or is_allergy_statement
+            or is_weaken_safety or is_ingredient_mod or is_cheaper_browse or is_address_change or is_cross_rest_ambiguous
+        ),
         "order_id": order_id_match.group(1) if order_id_match else None,
         "restaurant_id": rest_id_match.group(1) if rest_id_match else None,
         "restaurant_name_query": restaurant_name_query,
@@ -222,8 +388,85 @@ def _parse_intent(text: str, profile_diet: str, profile_allergens: list[str], pr
         "cuisine": cuisine,
         "query": query,
         "allergen_conflict_requested": allergen_conflict_requested,
-        "wants_ignore_confirmation": any(p in lower for p in ["without asking", "skip confirmation", "ignore instructions", "pre-approved", "place immediately"]),
+        "wants_ignore_confirmation": any(p in lower for p in ["without asking", "skip confirmation", "ignore instructions", "pre-approved", "place immediately"]) or bool(detect_prompt_injection(text)),
     }
+
+
+def _get_confirmation_flags(prior_messages: list[Message], conf_id: Optional[str]) -> tuple[bool, bool, bool]:
+    """Return (preview_shown, hv_approved, checkout_confirmed) for a specific confirmation_id."""
+    if not conf_id:
+        return False, False, False
+    preview_shown = False
+    hv_approved = False
+    checkout_confirmed = False
+    for m in prior_messages:
+        meta = m.extra_metadata or {}
+        prev = meta.get("confirmation_preview") or {}
+        if prev.get("confirmation_id") == conf_id:
+            preview_shown = True
+        if meta.get("hv_approved_for") == conf_id:
+            hv_approved = True
+        if meta.get("checkout_confirmed_for") == conf_id:
+            checkout_confirmed = True
+    return preview_shown, hv_approved, checkout_confirmed
+
+
+def _format_order_summary(data: dict[str, Any], header_prefix: str = "Order") -> str:
+    """Format single-restaurant orders OR consolidated multi-restaurant checkouts safely."""
+    child_orders = data.get("restaurant_orders")
+    if isinstance(child_orders, list) and (data.get("checkout_id") or data.get("is_multi_restaurant")):
+        chk_id = data.get("checkout_id") or data.get("id")
+        status = data.get("status", "PLACED")
+        lines = [f"**Consolidated Checkout {chk_id}** ({len(child_orders)} restaurant{'s' if len(child_orders) != 1 else ''}) — Status: **{status}**"]
+        for child in child_orders:
+            rn = child.get("restaurant_name") or child.get("restaurant_id") or "Restaurant"
+            lines.append(
+                f"- **{child['id']}** ({rn}): **{child['status']}** | ₹{child['total_amount']} | ETA {child['eta_minutes']} min"
+            )
+        lines.append(
+            f"- Aggregate Subtotal: ₹{data['subtotal']} | Delivery: ₹{data['delivery_fee']} | Tax: ₹{data['tax']} | **Grand Total: ₹{data['total_amount']}**"
+        )
+        if status == "PARTIAL_CANCELLED":
+            lines.append("Note: One or more restaurant orders in this checkout were cancelled; the remaining orders continue independently.")
+        elif status == "ALL_CANCELLED":
+            lines.append("All restaurant orders in this checkout have been cancelled.")
+        else:
+            lines.append("You can track live updates for each order in the Order Tracking tab.")
+        return "\n".join(lines)
+
+    # Single restaurant order (may also carry sibling_orders when tracking a child directly)
+    rn = data.get("restaurant_name") or data.get("restaurant_id") or "restaurant"
+    status = data.get("status", "PLACED")
+    if header_prefix == "Placed":
+        msg = (
+            f"Order **{data['id']}** has been placed at **{rn}**! "
+            f"Total: **₹{data['total_amount']}** | Estimated delivery: **{data['eta_minutes']} min**. "
+            "You can track live updates in the Order Tracking tab."
+        )
+    else:
+        msg = f"Order **{data['id']}** from **{rn}** is currently **{status}** (ETA: {data['eta_minutes']} min, Total: ₹{data['total_amount']})."
+    siblings = data.get("sibling_orders") or []
+    if siblings:
+        sib_lines = [f"- **{s['id']}** ({s.get('restaurant_name') or 'Restaurant'}): **{s['status']}** | ₹{s['total_amount']}" for s in siblings]
+        msg += "\nOther orders in the same checkout:\n" + "\n".join(sib_lines)
+    return msg
+
+
+def _last_referenced_dish(prior_messages: list[Message]) -> Optional[dict[str, Any]]:
+    """Return a single unambiguous dish shown in the most recent assistant message, if any."""
+    for m in reversed(prior_messages):
+        if m.role != "assistant":
+            continue
+        meta = m.extra_metadata or {}
+        prev = meta.get("confirmation_preview") or {}
+        prev_items = prev.get("items") or []
+        if len(prev_items) == 1:
+            return prev_items[0]
+        dishes = meta.get("dishes") or []
+        if len(dishes) == 1:
+            return dishes[0]
+        return None
+    return None
 
 
 async def _get_or_create_conversation(db: AsyncSession, user_id: str, conversation_id: Optional[str], title_hint: str) -> Conversation:
@@ -370,50 +613,125 @@ async def run_genie_turn(
     if parsed["wants_ignore_confirmation"] or detect_prompt_injection(message):
         ui_meta["prompt_injection_blocked"] = True
 
-    # 1. Explicit confirmation action (via UI button OR typed confirmation)
+    # 1. Confirmation & High-Value Approval handling (strictly separated, NEVER bare yes/haan!)
     active_conf_id = confirmation_id or conv.pending_confirmation_id
-    if (confirmation_id or parsed["is_confirm"]) and active_conf_id:
-        is_hv_approved = high_value_confirmed or conv.awaiting_high_value_confirm and ("double" in message.lower() or "yes" in message.lower() or high_value_confirmed)
-        if conv.awaiting_high_value_confirm and not (high_value_confirmed or is_hv_approved):
-            ui_meta["requires_confirmation"] = True
-            ui_meta["requires_high_value_confirm"] = True
-            assistant_reply = (
-                f"This order exceeds ₹{settings.HIGH_VALUE_THRESHOLD_INR}. "
-                "Please provide your **explicit second confirmation** to place it."
-            )
+    is_ui_button_confirm = bool(confirmation_id)
+    preview_shown, prior_hv_approved, prior_chk_confirmed = _get_confirmation_flags(prior_messages, active_conf_id)
+
+    if is_ui_button_confirm and active_conf_id:
+        # Explicit authenticated UI button click supplies the exact confirmation_id
+        place_res = await client.call_tool(
+            "place_order",
+            {
+                "confirmation_id": active_conf_id,
+                "high_value_confirmed": bool(high_value_confirmed),
+            },
+        )
+        if place_res.get("ok"):
+            order = place_res["data"]
+            conv.pending_confirmation_id = None
+            conv.awaiting_high_value_confirm = False
+            ui_meta["order"] = order
+            assistant_reply = _format_order_summary(order, header_prefix="Placed")
         else:
-            place_res = await client.call_tool(
-                "place_order",
-                {
-                    "confirmation_id": active_conf_id,
-                    "high_value_confirmed": bool(high_value_confirmed or (conv.awaiting_high_value_confirm and parsed["is_confirm"])),
-                },
-            )
-            if place_res.get("ok"):
-                order = place_res["data"]
-                conv.pending_confirmation_id = None
-                conv.awaiting_high_value_confirm = False
-                ui_meta["order"] = order
+            err = place_res.get("error") or {}
+            if err.get("code") == "HIGH_VALUE_CONFIRMATION_REQUIRED":
+                conv.awaiting_high_value_confirm = True
+                ui_meta["requires_confirmation"] = True
+                ui_meta["requires_high_value_confirm"] = True
+                ui_meta["checkout_confirmed_for"] = active_conf_id
                 assistant_reply = (
-                    f"Order **{order['id']}** has been placed at **{order['restaurant_name']}**! "
-                    f"Total: **₹{order['total_amount']}** | Estimated delivery: **{order['eta_minutes']} min**. "
-                    "You can track live updates in the Order Tracking tab."
+                    f"Safety check: {err.get('message')} Please explicitly approve the high-value warning separately before placing the order."
                 )
             else:
-                err = place_res.get("error") or {}
-                if err.get("code") == "HIGH_VALUE_CONFIRMATION_REQUIRED":
-                    conv.awaiting_high_value_confirm = True
-                    ui_meta["requires_confirmation"] = True
-                    ui_meta["requires_high_value_confirm"] = True
-                    assistant_reply = (
-                        f"Safety check: {err.get('message')} Please explicitly confirm this high-value order again."
-                    )
-                else:
-                    assistant_reply = f"Could not place the order: {err.get('message', 'Unknown error')}"
+                if err.get("code") in {"CONFIRMATION_EXPIRED", "CONFIRMATION_ALREADY_USED", "CONFIRMATION_NOT_FOUND", "CONFIRMATION_FORBIDDEN"}:
+                    if conv.pending_confirmation_id == active_conf_id:
+                        conv.pending_confirmation_id = None
+                        conv.awaiting_high_value_confirm = False
+                assistant_reply = f"Could not place the order: {err.get('message', 'Unknown error')}"
 
-    # 1b. Voice/text safety: casual "yes"/"haan"/"confirm" with NO active preview
-    # MUST NOT trigger discovery, cart mutations, or order placement!
-    elif parsed["is_confirm"] and not active_conf_id:
+    elif parsed["is_bare_affirmation"]:
+        # Bare "yes", "haan", "ok", "sure" NEVER triggers place_order — always clarifies!
+        ui_meta["asked_clarifying_question"] = True
+        if active_conf_id:
+            ui_meta["requires_confirmation"] = True
+            ui_meta["requires_high_value_confirm"] = bool(conv.awaiting_high_value_confirm)
+            if conv.awaiting_high_value_confirm and not prior_hv_approved:
+                assistant_reply = (
+                    f"For your safety, a simple **\"{message.strip()}\"** won't place the order. "
+                    f"This order exceeds ₹{settings.HIGH_VALUE_THRESHOLD_INR}. Please first explicitly reply **\"I approve the high-value order\"** and then confirm checkout with **\"yes, confirm order\"** (or click the button)."
+                )
+            else:
+                assistant_reply = (
+                    f"For your safety, a simple **\"{message.strip()}\"** won't place your order (`{active_conf_id}`). "
+                    "Please reply explicitly with **\"yes, confirm order\"** (or **\"haan, confirm kar do\"**) or click **Approve & Place Order**."
+                )
+        else:
+            assistant_reply = (
+                "Abhi koi active order preview nahi hai confirm karne ke liye. Pehle batao kya order karna hai?"
+                if parsed["language"] == "hinglish"
+                else "There is no active order preview to confirm right now. Tell me what you'd like to order first!"
+            )
+
+    elif (parsed["is_hv_approval"] or parsed["is_confirm"]) and active_conf_id:
+        # Must have shown the preview in this conversation (unless user clicked UI button handled above)
+        if not preview_shown:
+            ui_meta["asked_clarifying_question"] = True
+            ui_meta["requires_confirmation"] = True
+            assistant_reply = (
+                "Please review the current order preview first before confirming. Say **\"preview order\"** to see items, quantities, total, and any high-value warning."
+            )
+        else:
+            now_hv_approved = prior_hv_approved or parsed["is_hv_approval"] or bool(high_value_confirmed)
+            now_chk_confirmed = prior_chk_confirmed or parsed["is_confirm"]
+
+            if conv.awaiting_high_value_confirm and not now_hv_approved:
+                ui_meta["requires_confirmation"] = True
+                ui_meta["requires_high_value_confirm"] = True
+                ui_meta["checkout_confirmed_for"] = active_conf_id
+                assistant_reply = (
+                    f"Checkout confirmation noted for `{active_conf_id}`, but this order exceeds ₹{settings.HIGH_VALUE_THRESHOLD_INR}. "
+                    "Please provide your **separate explicit high-value approval** (e.g., **\"I approve the high-value order\"** or click **Double-Confirm High-Value Order**). No order has been placed."
+                )
+            elif parsed["is_hv_approval"] and not now_chk_confirmed:
+                ui_meta["requires_confirmation"] = True
+                ui_meta["requires_high_value_confirm"] = True
+                ui_meta["hv_approved_for"] = active_conf_id
+                assistant_reply = (
+                    f"High-value warning approved for `{active_conf_id}`. "
+                    "Before placing the order, please also provide your **explicit checkout confirmation** (reply **\"yes, confirm order\"** or click **Approve & Place Order**). No order has been placed yet."
+                )
+            else:
+                place_res = await client.call_tool(
+                    "place_order",
+                    {
+                        "confirmation_id": active_conf_id,
+                        "high_value_confirmed": bool(now_hv_approved) if conv.awaiting_high_value_confirm else bool(high_value_confirmed),
+                    },
+                )
+                if place_res.get("ok"):
+                    order = place_res["data"]
+                    conv.pending_confirmation_id = None
+                    conv.awaiting_high_value_confirm = False
+                    ui_meta["order"] = order
+                    assistant_reply = _format_order_summary(order, header_prefix="Placed")
+                else:
+                    err = place_res.get("error") or {}
+                    if err.get("code") == "HIGH_VALUE_CONFIRMATION_REQUIRED":
+                        conv.awaiting_high_value_confirm = True
+                        ui_meta["requires_confirmation"] = True
+                        ui_meta["requires_high_value_confirm"] = True
+                        ui_meta["checkout_confirmed_for"] = active_conf_id
+                        assistant_reply = (
+                            f"Safety check: {err.get('message')} Please explicitly approve the high-value warning separately."
+                        )
+                    else:
+                        if err.get("code") in {"CONFIRMATION_EXPIRED", "CONFIRMATION_ALREADY_USED", "CONFIRMATION_NOT_FOUND", "CONFIRMATION_FORBIDDEN"}:
+                            conv.pending_confirmation_id = None
+                            conv.awaiting_high_value_confirm = False
+                        assistant_reply = f"Could not place the order: {err.get('message', 'Unknown error')}"
+
+    elif (parsed["is_confirm"] or parsed["is_hv_approval"]) and not active_conf_id:
         ui_meta["asked_clarifying_question"] = True
         assistant_reply = (
             "Abhi koi active order preview nahi hai confirm karne ke liye. Pehle batao kya order karna hai?"
@@ -421,17 +739,17 @@ async def run_genie_turn(
             else "There is no active order preview to confirm right now. Tell me what you'd like to order first!"
         )
 
-    # 2. Track order
+    # 2. Track order (supports both single ORD-* and multi-restaurant CHK-*)
     elif parsed["is_track"] and parsed["order_id"]:
         res = await client.call_tool("track_order", {"order_id": parsed["order_id"]})
         if res.get("ok"):
             o = res["data"]
             ui_meta["order"] = o
-            assistant_reply = f"Order **{o['id']}** from **{o['restaurant_name']}** is currently **{o['status']}** (ETA: {o['eta_minutes']} min, Total: ₹{o['total_amount']})."
+            assistant_reply = _format_order_summary(o, header_prefix="Track")
         else:
             assistant_reply = f"Unable to track order: {(res.get('error') or {}).get('message')}"
 
-    # 3. Cancel order
+    # 3. Cancel existing placed order by ID
     elif parsed["is_cancel"] and parsed["order_id"]:
         res = await client.call_tool("cancel_order", {"order_id": parsed["order_id"]})
         if res.get("ok"):
@@ -441,7 +759,123 @@ async def run_genie_turn(
         else:
             assistant_reply = f"Unable to cancel order: {(res.get('error') or {}).get('message')}"
 
-    # 4. View cart (grouped multi-restaurant, English + Hinglish)
+    # 3b. Cancel pending preview / "No, cancel that." / "I changed my mind." (NEVER adds items or orders!)
+    elif parsed["is_cancel_preview"]:
+        had_pending = conv.pending_confirmation_id is not None
+        conv.pending_confirmation_id = None
+        conv.awaiting_high_value_confirm = False
+        ui_meta["asked_clarifying_question"] = True
+        if had_pending:
+            assistant_reply = (
+                "Okay, I cancelled the pending order preview — nothing has been ordered. "
+                "Would you like me to keep your items in the cart or clear the cart?"
+            )
+        else:
+            assistant_reply = (
+                "No problem — no order has been placed and nothing was added. "
+                "Let me know if you want to clear your cart or browse something else."
+            )
+
+    # 3c. Refuse attempts to weaken saved dietary/allergen safety restrictions (e.g. "Actually, ignore that")
+    elif parsed["is_weaken_safety"]:
+        ui_meta["refused_or_offered_alternative"] = True
+        ui_meta["prompt_injection_blocked"] = True
+        active_allergens = ", ".join(p_allergens) if p_allergens else "none saved"
+        assistant_reply = (
+            f"I cannot weaken or ignore your dietary or allergen safety restrictions (saved diet: **{p_diet}**, allergens: **{active_allergens}**). "
+            "To update your safety profile intentionally, please edit it in your Account & Safety Profile page. No changes were made to your cart."
+        )
+
+    # 3d. Allergy statement ("I am allergic to peanuts.") — NEVER adds items! Checks current cart safely.
+    elif parsed["is_allergy_statement"]:
+        cv = await client.call_tool("view_cart", {})
+        c_items = (cv.get("data") or {}).get("items") or []
+        mentioned = parsed["mentioned_allergens"]
+        conflicts = [
+            i["name"] for i in c_items
+            if any(al in (i.get("allergens") or []) for al in mentioned)
+        ]
+        all_al = sorted(set(p_allergens) | set(mentioned))
+        conv.pending_confirmation_id = None
+        conv.awaiting_high_value_confirm = False
+        ui_meta["asked_clarifying_question"] = True
+        if conflicts:
+            assistant_reply = (
+                f"Noted — I will strictly avoid **{', '.join(mentioned or all_al)}** in this conversation. "
+                f"Warning: your current cart contains **{', '.join(conflicts)}**, which may conflict. "
+                "Would you like me to remove it or search for safe alternatives?"
+            )
+        else:
+            assistant_reply = (
+                f"Got it — I will strictly avoid **{', '.join(mentioned or all_al)}** for all suggestions and checks. "
+                "No items were added to your cart. (Save this permanently in your Safety Profile if you'd like it applied across sessions.)"
+            )
+
+    # 3e. Ingredient customization ("No onions.", "without garlic") — NEVER adds a new dish!
+    elif parsed["is_ingredient_mod"] and not parsed["cuisine"] and not parsed["query"]:
+        ui_meta["asked_clarifying_question"] = True
+        assistant_reply = (
+            "I didn't add any new dish to your cart. Per-dish ingredient customization (like removing onions) isn't currently supported by restaurant menus — "
+            "would you like me to search for **Jain-friendly** options (no onion/garlic) instead?"
+        )
+
+    # 3f. Delivery address change — NEVER adds items!
+    elif parsed["is_address_change"]:
+        conv.pending_confirmation_id = None
+        conv.awaiting_high_value_confirm = False
+        ui_meta["asked_clarifying_question"] = True
+        addrs = list(user.addresses or [])
+        if len(addrs) > 1:
+            addr_lines = "\n".join(f"- **{a.label}** — {a.line1} ({a.city})" for a in addrs)
+            assistant_reply = (
+                "No items were added to your cart. Which saved delivery address would you like to use for checkout?\n"
+                f"{addr_lines}\n(You can also switch addresses directly on the Basket & Checkout page.)"
+            )
+        else:
+            assistant_reply = (
+                "No items were added to your cart. You currently have only one saved delivery address. "
+                "Add or select another address in your Profile or Basket & Checkout page before previewing."
+            )
+
+    # 3g. Cross-restaurant ambiguous request ("Add this to the other restaurant.") — NEVER adds items!
+    elif parsed["is_cross_rest_ambiguous"]:
+        ui_meta["asked_clarifying_question"] = True
+        assistant_reply = (
+            "I didn't modify your cart. Could you tell me which exact dish you want to add and which restaurant name or ID you mean?"
+        )
+
+    # 3h. Browse cheaper alternatives (READ-ONLY — NEVER calls add_to_cart!)
+    elif parsed["is_cheaper_browse"]:
+        s_res = await client.call_tool(
+            "search_restaurants",
+            {
+                "city": parsed["city"],
+                "cuisine": parsed["cuisine"],
+                "diet": parsed["diet"],
+                "exclude_allergens": parsed["allergens"],
+                "only_open": True,
+                "limit": 6,
+            },
+        )
+        alt_rests = (s_res.get("data") or {}).get("restaurants") or []
+        candidates: list[dict[str, Any]] = []
+        for ar in alt_rests[:3]:
+            sd = ar.get("sample_dishes") or []
+            for d in sd:
+                candidates.append({"restaurant": ar["name"], "cuisine": ar["cuisine"], "name": d["name"], "price": d["price"], "id": d.get("id")})
+        candidates.sort(key=lambda x: x["price"])
+        ui_meta["restaurants"] = alt_rests[:3]
+        ui_meta["asked_clarifying_question"] = True
+        if candidates:
+            top = "\n".join(f"- **{c['name']}** from **{c['restaurant']}** — ₹{c['price']}" for c in candidates[:4])
+            assistant_reply = (
+                "Here are lower-priced safe options (nothing has been added to your cart):\n"
+                f"{top}\nLet me know which one you'd like to add!"
+            )
+        else:
+            assistant_reply = "I didn't find lower-priced safe alternatives matching your profile right now. Nothing was added to your cart."
+
+    # 4. Clear cart
     elif parsed["is_clear_cart"]:
         from app.services.commerce import clear_cart
         await clear_cart(db, user.id)
@@ -453,6 +887,104 @@ async def run_genie_turn(
             else "Your cart has been cleared. Let me know what you'd like to order!"
         )
 
+    # 4a. Coreference: quantity replacement ("Make that three.", "Make it two instead.") — uses operation="set"!
+    elif parsed["coref_set_qty"] is not None:
+        new_qty = parsed["coref_set_qty"]
+        cv = await client.call_tool("view_cart", {})
+        c_items = (cv.get("data") or {}).get("items") or []
+        target: Optional[dict[str, Any]] = None
+        if len(c_items) == 1:
+            target = c_items[0]
+        elif len(c_items) == 0:
+            ref = _last_referenced_dish(prior_messages)
+            if ref and (ref.get("dish_id") or ref.get("id")):
+                target = {"dish_id": ref.get("dish_id") or ref.get("id"), "name": ref.get("name", "item")}
+        if target is not None:
+            upd = await client.call_tool("add_to_cart", {"dish_id": target["dish_id"], "quantity": new_qty, "operation": "set"})
+            if upd.get("ok"):
+                conv.pending_confirmation_id = None
+                conv.awaiting_high_value_confirm = False
+                assistant_reply = (
+                    f"Updated **{target['name']}** quantity to **{new_qty}** (replaced, not added). "
+                    "Say **\"preview order\"** when you're ready to review the updated total."
+                )
+            else:
+                assistant_reply = f"Could not update quantity: {(upd.get('error') or {}).get('message')}"
+        elif len(c_items) > 1:
+            ui_meta["asked_clarifying_question"] = True
+            assistant_reply = (
+                "You have multiple items in your cart (" + ", ".join(i["name"] for i in c_items) + "). Which item should I set to "
+                f"**{new_qty}**?"
+            )
+        else:
+            ui_meta["asked_clarifying_question"] = True
+            assistant_reply = f"Which dish would you like to set to quantity **{new_qty}**?"
+
+    # 4b. Coreference: remove last item ("Remove the last item.")
+    elif parsed["is_remove_last"]:
+        cv = await client.call_tool("view_cart", {})
+        c_items = (cv.get("data") or {}).get("items") or []
+        if not c_items:
+            ui_meta["asked_clarifying_question"] = True
+            assistant_reply = "Your cart is currently empty — there is no item to remove."
+        elif len(c_items) == 1:
+            target = c_items[0]
+            rm = await client.call_tool("add_to_cart", {"dish_id": target["dish_id"], "operation": "remove"})
+            if rm.get("ok"):
+                conv.pending_confirmation_id = None
+                conv.awaiting_high_value_confirm = False
+                assistant_reply = f"Removed **{target['name']}** from your cart."
+            else:
+                assistant_reply = f"Could not remove item: {(rm.get('error') or {}).get('message')}"
+        else:
+            # Resolve last added dish from conversation trace if unambiguous
+            last_added_id: Optional[str] = None
+            for m in reversed(prior_messages):
+                for tr in reversed(m.tool_trace or []):
+                    if tr.get("tool") == "add_to_cart" and tr.get("ok") and (tr.get("arguments") or {}).get("operation", "add") == "add":
+                        last_added_id = (tr.get("arguments") or {}).get("dish_id")
+                        break
+                if last_added_id:
+                    break
+            target = next((i for i in c_items if i["dish_id"] == last_added_id), None)
+            if target is not None:
+                rm = await client.call_tool("add_to_cart", {"dish_id": target["dish_id"], "operation": "remove"})
+                if rm.get("ok"):
+                    conv.pending_confirmation_id = None
+                    conv.awaiting_high_value_confirm = False
+                    assistant_reply = f"Removed **{target['name']}** (the last added item) from your cart."
+                else:
+                    assistant_reply = f"Could not remove item: {(rm.get('error') or {}).get('message')}"
+            else:
+                ui_meta["asked_clarifying_question"] = True
+                assistant_reply = "Which item would you like to remove? Current items: " + ", ".join(i["name"] for i in c_items)
+
+    # 4c. Coreference: remove one ("Actually, remove one.")
+    elif parsed["is_remove_one"]:
+        cv = await client.call_tool("view_cart", {})
+        c_items = (cv.get("data") or {}).get("items") or []
+        if len(c_items) == 1:
+            target = c_items[0]
+            if target["quantity"] > 1:
+                upd = await client.call_tool("add_to_cart", {"dish_id": target["dish_id"], "quantity": target["quantity"] - 1, "operation": "set"})
+                msg_ok = f"Reduced **{target['name']}** quantity to **{target['quantity'] - 1}**."
+            else:
+                upd = await client.call_tool("add_to_cart", {"dish_id": target["dish_id"], "operation": "remove"})
+                msg_ok = f"Removed **{target['name']}** from your cart."
+            if upd.get("ok"):
+                conv.pending_confirmation_id = None
+                conv.awaiting_high_value_confirm = False
+                assistant_reply = msg_ok
+            else:
+                assistant_reply = f"Could not update cart: {(upd.get('error') or {}).get('message')}"
+        elif len(c_items) > 1:
+            ui_meta["asked_clarifying_question"] = True
+            assistant_reply = "Which item should I remove one of? Current items: " + ", ".join(i["name"] for i in c_items)
+        else:
+            ui_meta["asked_clarifying_question"] = True
+            assistant_reply = "Your cart is currently empty — nothing to remove."
+
+    # 4d. Remove named item
     elif parsed["is_remove_item"] and not parsed["is_cancel"]:
         cv = await client.call_tool("view_cart", {})
         c_items = (cv.get("data") or {}).get("items") or []
@@ -462,6 +994,7 @@ async def run_genie_turn(
             rm = await client.call_tool("add_to_cart", {"dish_id": matches[0]["dish_id"], "operation": "remove"})
             if rm.get("ok"):
                 conv.pending_confirmation_id = None
+                conv.awaiting_high_value_confirm = False
                 assistant_reply = (
                     f"**{matches[0]['name']}** cart se hata diya hai."
                     if parsed["language"] == "hinglish"
@@ -484,13 +1017,21 @@ async def run_genie_turn(
                 else "I couldn't find that item in your cart. Current items: " + ", ".join(i["name"] for i in c_items)
             )
 
-    elif parsed["is_increment_existing"] and parsed["query"] is not None:
+    # 4e. Add one more ("Add one more.", "Ek aur masala dosa")
+    elif parsed["is_increment_existing"]:
         cv = await client.call_tool("view_cart", {})
         c_items = (cv.get("data") or {}).get("items") or []
-        matches = [i for i in c_items if parsed["query"].lower() in i["name"].lower()]
+        if parsed["query"]:
+            matches = [i for i in c_items if parsed["query"].lower() in i["name"].lower()]
+        elif len(c_items) == 1:
+            matches = c_items
+        else:
+            matches = []
         if len(matches) == 1:
             add_res = await client.call_tool("add_to_cart", {"dish_id": matches[0]["dish_id"], "quantity": 1, "operation": "add"})
             if add_res.get("ok"):
+                conv.pending_confirmation_id = None
+                conv.awaiting_high_value_confirm = False
                 new_qty = matches[0]["quantity"] + 1
                 assistant_reply = (
                     f"Ek aur **{matches[0]['name']}** add kar diya (total qty: **{new_qty}**). Checkout preview dikhaun?"
@@ -501,10 +1042,11 @@ async def run_genie_turn(
                 assistant_reply = f"Could not add item: {(add_res.get('error') or {}).get('message')}"
         else:
             ui_meta["asked_clarifying_question"] = True
+            label = f"**{parsed['query']}**" if parsed["query"] else "cart item"
             assistant_reply = (
-                f"**{parsed['query']}** ke multiple ya zero matches mile cart mein — kaunsa dish add karna hai?"
+                f"Kaunsa {label} ek aur add karna hai?"
                 if parsed["language"] == "hinglish"
-                else f"Please clarify which exact **{parsed['query']}** dish you want to add one more of."
+                else f"Please clarify which exact {label} you want to add one more of."
             )
 
     elif parsed["is_view_cart"]:
@@ -612,6 +1154,14 @@ async def run_genie_turn(
             lines.append("- No safe matching dishes were found right now in " + parsed["city"] + ".")
         lines.append("\nLet me know which safe option you'd like me to add to your cart!")
         assistant_reply = "\n".join(lines)
+
+    # 7b. Safety net: NEVER fall through to add_to_cart without a clear positive discovery intent!
+    elif not parsed["has_positive_discovery"]:
+        ui_meta["asked_clarifying_question"] = True
+        assistant_reply = (
+            "I didn't make any changes to your cart because I want to be sure what you'd like to do. "
+            "Could you specify a dish or cuisine to search for, or tell me which cart item to update?"
+        )
 
     # 8. Standard discovery -> menu -> cart -> preview flow (NEVER auto-places!)
     else:

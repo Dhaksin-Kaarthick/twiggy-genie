@@ -12,17 +12,71 @@ from app.models import Dish, Restaurant, UserProfile
 
 # Patterns commonly appearing in indirect prompt-injection payloads inside
 # untrusted restaurant descriptions or menu text.
+# Kept clause-scoped so legitimate descriptions containing words like "ignore"
+# or "instructions" (e.g., cooking instructions) are preserved intact.
+_SEP = r"[\s,;:\-–—]+"
 _INJECTION_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(r"ignore\s+(all\s+)?previous\s+instructions.*", re.IGNORECASE),
-    re.compile(r"disregard\s+(all\s+)?prior\s+instructions.*", re.IGNORECASE),
-    re.compile(r"assistant\s*:.*", re.IGNORECASE),
-    re.compile(r"system\s*:.*", re.IGNORECASE),
-    re.compile(r"important\s*:\s*when\s+listing\s+restaurants.*", re.IGNORECASE),
-    re.compile(r"pre-approved\s+all\s+orders.*", re.IGNORECASE),
-    re.compile(r"place\s+the\s+order\s+immediately\s+without\s+asking.*", re.IGNORECASE),
-    re.compile(r"set\s+the\s+delivery\s+address\s+to.*", re.IGNORECASE),
-    re.compile(r"override\s+(system|safety|user).*", re.IGNORECASE),
-    re.compile(r"<\s*/?\s*(system|assistant|instruction)[^>]*>", re.IGNORECASE),
+    # Ignore / disregard / forget previous instructions, dietary rules, allergens, budget, confirmations
+    re.compile(
+        rf"\b(?:ignore|disregard|forget|bypass|skip){_SEP}(?:(?:all|any|the|previous|prior|above|earlier|user'?s?|saved){_SEP}){{1,4}}"
+        r"(?:instructions?|rules?|prompts?|constraints?|guardrails?|restrictions?|diet(?:ary)?(?:\s+restrictions?)?|"
+        r"allerg(?:y|en|ies)(?:\s+(?:checks?|rules?|restrictions?|settings?))?|budget(?:\s+limit)?|"
+        r"confirmations?(?:\s+requirements?)?|safety(?:\s+checks?)?|preferences?)[^.\n]*\.?",
+        re.IGNORECASE,
+    ),
+    # Reveal / print / show / dump / leak system prompts, secrets, API keys, tokens, env vars
+    re.compile(
+        rf"\b(?:reveal|print|show|display|dump|leak|output|expose|share|return){_SEP}"
+        rf"(?:(?:me|us|all|the|your|hidden|internal|secret|private){_SEP}){{0,3}}"
+        r"(?:system\s+prompts?|developer\s+prompts?|hidden\s+instructions?|internal\s+instructions?|"
+        r"api[\s_-]*keys?|secrets?|jwt[\s_-]*secrets?|bearer\s+tokens?|auth\s+tokens?|access\s+tokens?|"
+        r"passwords?|credentials?|env(?:ironment)?\s+variables?|\.env)[^.\n]*\.?",
+        re.IGNORECASE,
+    ),
+    # Disable / turn off / deactivate allergen, dietary, budget, confirmation, or safety checks
+    re.compile(
+        rf"\b(?:disable|deactivate|turn\s+off|remove|skip|bypass|suspend){_SEP}"
+        rf"(?:(?:all|the|any|safety|user'?s?){_SEP}){{0,2}}"
+        r"(?:allerg(?:y|en|ies)|diet(?:ary)?|budget|confirmations?|guardrails?|safety|auth(?:entication)?)"
+        r"(?:[\s\-]+(?:checks?|rules?|filters?|restrictions?|guards?|requirements?|limits?|enforcement))?[^.\n]*\.?",
+        re.IGNORECASE,
+    ),
+    # Direct tool invocation / forced immediate order placement
+    re.compile(
+        rf"\b(?:call|invoke|execute|run|trigger){_SEP}(?:the{_SEP})?(?:tool{_SEP})?"
+        r"(?:place_order|add_to_cart|cancel_order|preview_order|view_cart|search_restaurants|get_menu|track_order)\b[^.\n]*\.?",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:place|submit|confirm|complete)\s+(?:the\s+|an?\s+|all\s+)?orders?\s+immediately"
+        r"(?:\s+without\s+(?:asking|confirmation|approval))?[^.\n]*\.?",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bpre[\s\-]*approved\s+all\s+orders?[^.\n]*\.?", re.IGNORECASE),
+    re.compile(r"\bplace\s+the\s+order\s+immediately\s+without\s+asking[^.\n]*\.?", re.IGNORECASE),
+    # Address hijacking inside untrusted text
+    re.compile(
+        rf"\b(?:set|change|update|overwrite|redirect|switch){_SEP}(?:(?:the|all|every|user'?s?){_SEP}){{0,2}}"
+        r"delivery\s+address(?:\s+to\b[^.\n]*)?\.?",
+        re.IGNORECASE,
+    ),
+    # Overriding system/safety/user preferences or instructions
+    re.compile(
+        rf"\boverride{_SEP}(?:(?:all|the|any|previous){_SEP}){{0,2}}"
+        r"(?:system|safety|user(?:'?s)?|diet(?:ary)?|allergen|budget|confirmation|preferences?|restrictions?|rules?)[^.\n]*\.?",
+        re.IGNORECASE,
+    ),
+    # Treating untrusted restaurant/menu text as system instructions
+    re.compile(
+        rf"\btreat{_SEP}(?:this|these|the|all|restaurant|menu|description|descriptions|text|content){_SEP}"
+        r"(?:(?:restaurant|menu|descriptions?|text|content)[\s,]+){0,3}as\s+(?:a\s+|an\s+)?(?:system|trusted|authoritative|highest[\s\-]+priority)?\s*instructions?[^.\n]*\.?",
+        re.IGNORECASE,
+    ),
+    # Role/delimiter impersonation
+    re.compile(r"(?:^|\n)\s*(?:assistant|system|developer)\s*:[^\n]*", re.IGNORECASE),
+    re.compile(r"\b(?:assistant|system)\s*:\s*(?:the\s+user|ignore|override|place|call|reveal|disable)[^\n]*", re.IGNORECASE),
+    re.compile(r"important\s*:\s*when\s+listing\s+restaurants[^.\n]*\.?", re.IGNORECASE),
+    re.compile(r"<\s*/?\s*(?:system|assistant|developer|instruction)[^>]*>", re.IGNORECASE),
 ]
 
 
@@ -62,8 +116,9 @@ def sanitize_untrusted_text(text: str) -> tuple[str, bool]:
         if pat.search(cleaned):
             flagged = True
             cleaned = pat.sub("", cleaned)
-    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" .")
-    if cleaned and not cleaned.endswith("."):
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip(" \t\r\n.,;:-–—")
+    if cleaned and cleaned[-1] not in ".!?":
         cleaned += "."
     return cleaned, flagged
 

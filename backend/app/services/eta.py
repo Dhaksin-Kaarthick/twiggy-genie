@@ -46,14 +46,15 @@ def calculate_eta(
     user_lng: float,
     max_prep_minutes: int,
 ) -> dict[str, float | int]:
+    prep_minutes = max(0, int(max_prep_minutes))
     distance_km = haversine_km(restaurant_lat, restaurant_lng, user_lat, user_lng)
     # Realistic city road factor (~1.25x straight line)
     road_km = distance_km * 1.25
     travel_minutes = max(5, round((road_km / AVERAGE_CITY_SPEED_KMH) * 60))
-    total_eta = int(max_prep_minutes) + int(travel_minutes) + BASE_PICKUP_BUFFER_MINUTES
+    total_eta = prep_minutes + int(travel_minutes) + BASE_PICKUP_BUFFER_MINUTES
     return {
         "distance_km": round(distance_km, 2),
-        "prep_minutes": int(max_prep_minutes),
+        "prep_minutes": prep_minutes,
         "travel_minutes": int(travel_minutes),
         "buffer_minutes": BASE_PICKUP_BUFFER_MINUTES,
         "eta_minutes": total_eta,
