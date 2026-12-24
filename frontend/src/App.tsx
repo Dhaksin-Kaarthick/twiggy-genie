@@ -6,7 +6,6 @@ import {
   LogOut,
   Menu,
   Mic,
-  MicOff,
   Package,
   Search,
   Send,
@@ -14,6 +13,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Square,
   User as UserIcon,
   Users,
   Volume2,
@@ -1316,11 +1316,11 @@ export default function App() {
                     )}
                     {voice.listening && voice.activeMode === 'fallback' && !voice.fallbackNotice && (
                       <div className="text-[11px] text-[#5B6858]">
-                        Browser speech recognition unavailable — audio is transcribed securely on the server when you stop and is not stored.
+                        Using server transcription. Audio isn&apos;t stored.
                       </div>
                     )}
                     {voice.fallbackNotice && (
-                      <div className="text-[11px] text-[#355C36]">
+                      <div className="text-[11px] text-[#5B6858]">
                         {voice.fallbackNotice}
                       </div>
                     )}
@@ -1399,23 +1399,29 @@ export default function App() {
                     {voice.transcribing ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : voice.listening ? (
-                      <MicOff className="w-4 h-4" />
+                      <Square className="w-3.5 h-3.5 fill-current" />
                     ) : (
                       <Mic className="w-4 h-4" />
                     )}
                   </button>
-                  <select
-                    value={voice.locale}
-                    onChange={(e) => voice.setLocale(e.target.value as 'en-IN' | 'hinglish' | 'hi-IN')}
-                    aria-label="Voice language"
-                    title="Select voice recognition language"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next =
+                        voice.locale === 'en-IN'
+                          ? 'hinglish'
+                          : voice.locale === 'hinglish'
+                            ? 'hi-IN'
+                            : 'en-IN';
+                      voice.setLocale(next);
+                    }}
+                    aria-label={`Voice language: ${voice.locale === 'hi-IN' ? 'Hindi' : voice.locale === 'hinglish' ? 'Hinglish' : 'English'}. Click to switch.`}
+                    title="Switch voice language (EN → Hinglish → हिं)"
                     disabled={voice.listening || voice.transcribing}
-                    className="h-10 px-2 rounded-full bg-[#F7F9F4] border border-[#E9EDE5] text-[10px] font-semibold text-[#355C36] shrink-0 outline-none focus:border-[#75B64A] disabled:opacity-50"
+                    className="h-10 px-2.5 rounded-full bg-[#F7F9F4] hover:bg-[#E9F2E3] border border-[#E9EDE5] text-[11px] font-semibold text-[#355C36] shrink-0 transition whitespace-nowrap disabled:opacity-50"
                   >
-                    <option value="en-IN">EN</option>
-                    <option value="hinglish">Hinglish</option>
-                    <option value="hi-IN">हिं</option>
-                  </select>
+                    {voice.locale === 'hi-IN' ? 'हिं' : voice.locale === 'hinglish' ? 'Hinglish' : 'EN'}
+                  </button>
                   <button
                     type="button"
                     onClick={voice.toggleTts}

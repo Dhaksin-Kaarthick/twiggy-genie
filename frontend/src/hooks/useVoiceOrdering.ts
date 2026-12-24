@@ -500,10 +500,10 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
           setNativeUnavailable(true);
           const detail =
             code === 'network'
-              ? 'Browser speech recognition service is unreachable or blocked (network).'
+              ? 'Using server transcription (browser speech API blocked).'
               : code === 'service-not-allowed'
-                ? 'Browser speech recognition is blocked by browser privacy or site settings.'
-                : `Selected voice language (${locale}) is not supported by this browser's speech engine.`;
+                ? 'Using server transcription (browser speech disabled).'
+                : `Using server transcription for ${locale}.`;
           onRecoverableFailure(code, detail);
           return;
         }
@@ -559,7 +559,7 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
           setNativeUnavailable(true);
           onRecoverableFailure(
             'init-failed',
-            'Browser speech recognition could not initialize in this browser.'
+            'Using server transcription (browser speech unavailable).'
           );
         } else {
           setErrorState('service-error', 'Could not start speech recognition. Please try again or type your message.');
@@ -574,10 +574,29 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
       setErrorState('auth-required', 'Please sign in to use voice input in this browser.');
       return;
     }
-    if (fallbackEnabled === false) {
+    let serverReady = fallbackEnabled;
+    let serverReason = fallbackReason;
+    // Re-check once on mic click if initial status check failed (e.g. Render cold start/deploy).
+    if (serverReady === false || serverReady === null) {
+      try {
+        const st = await api.voiceStatus();
+        if (!mountedRef.current || sessionId !== sessionIdRef.current) return;
+        serverReady = Boolean(st.enabled);
+        serverReason = st.reason || null;
+        setFallbackEnabled(serverReady);
+        setFallbackReason(serverReason);
+        if (st.max_audio_bytes) setMaxAudioBytes(st.max_audio_bytes);
+      } catch {
+        if (!mountedRef.current || sessionId !== sessionIdRef.current) return;
+        serverReady = false;
+        serverReason = 'Could not check server transcription availability.';
+      }
+    }
+    if (serverReady === false) {
+      setFallbackNotice(null);
       setErrorState(
         'fallback-disabled',
-        fallbackReason || 'Native speech recognition is unsupported in this browser and server transcription is unavailable.'
+        serverReason || 'Native speech recognition is unsupported in this browser and server transcription is unavailable.'
       );
       return;
     }
@@ -776,13 +795,6 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
             );
             return;
           }
-          if (fallbackEnabled === false) {
-            setErrorState(
-              'fallback-disabled',
-              `${detail} ${fallbackReason || 'Server-side transcription is unavailable.'} Please type your message.`
-            );
-            return;
-          }
           if (!hasMediaRecordingSupport()) {
             setErrorState(
               'unsupported',
@@ -790,9 +802,7 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
             );
             return;
           }
-          setFallbackNotice(
-            `${detail} Switched to microphone recording with server transcription (audio is sent only when you stop and is not stored).`
-          );
+          setFallbackNotice(`${detail} Audio isn't stored.`);
           void startFallbackRecording(sessionId);
         });
         return;
