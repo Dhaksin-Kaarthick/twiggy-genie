@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowRight, Clock, Search, ShieldAlert, Star } from 'lucide-react';
 import { formatPriceBand, getRestaurantImage } from '../lib/media';
 import { Restaurant } from '../types';
 import { LeafAccent } from './Botanicals';
 import DishImage from './DishImage';
-import ReflectiveCard from './ReflectiveCard';
+import SpotlightCard from './SpotlightCard';
 
 interface Props {
   cities: string[];
@@ -212,21 +212,23 @@ export default function RestaurantsPage({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {sorted.map((r) => (
-            <ReflectiveCard
+            <SpotlightCard
               key={r.id}
-              engine="css"
-              flush
               theme="light"
-              glare={0.48}
-              enableTilt
-              tiltStrength={6}
-              width="100%"
-              height="100%"
-              radius={24}
+              spotlightColor="#75B64A"
+              intensity={0.42}
+              spotlightSize={290}
+              softness={0.75}
+              borderGlow={0.85}
+              proximity={95}
+              grain={0.04}
+              flare
+              style={{ '--spotlight-card-border': '#E9EDE5' } as React.CSSProperties}
+              className="group h-full rounded-3xl hover:-translate-y-0.5 transition duration-300"
             >
               <button
                 onClick={() => onOpenRestaurant(r)}
-                className="group w-full h-full bg-white/95 border border-[#E9EDE5] rounded-3xl overflow-hidden text-left flex flex-col"
+                className="w-full h-full text-left flex flex-col bg-transparent"
               >
               <div className="relative aspect-[16/10] overflow-hidden bg-[#F7F9F4]">
                 <DishImage
@@ -279,7 +281,7 @@ export default function RestaurantsPage({
                 </div>
               </div>
               </button>
-            </ReflectiveCard>
+            </SpotlightCard>
           ))}
         </div>
       )}

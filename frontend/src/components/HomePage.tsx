@@ -24,7 +24,7 @@ import {
 import { Dish, EvalSummary, Restaurant, User } from '../types';
 import { DietDot, LeafAccent, SprigDivider } from './Botanicals';
 import DishImage from './DishImage';
-import ReflectiveCard from './ReflectiveCard';
+import SpotlightCard from './SpotlightCard';
 
 export interface PopularDishItem {
   dish: Dish;
@@ -186,32 +186,46 @@ export default function HomePage({
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
           {FOOD_CATEGORIES.map((cat) => (
-            <button
+            <SpotlightCard
               key={cat.cuisine}
-              onClick={() => onSelectCategory(cat.cuisine)}
-              className="group bg-white border border-[#E9EDE5] rounded-3xl p-3 sm:p-4 text-left shadow-card hover:shadow-lift hover:-translate-y-0.5 transition duration-300 flex flex-col"
+              theme="light"
+              spotlightColor="#75B64A"
+              intensity={0.42}
+              spotlightSize={250}
+              softness={0.75}
+              borderGlow={0.85}
+              proximity={90}
+              grain={0.04}
+              flare
+              style={{ '--spotlight-card-border': '#E9EDE5' } as React.CSSProperties}
+              className="group rounded-3xl hover:-translate-y-0.5 transition duration-300"
             >
-              <div className="rounded-2xl overflow-hidden bg-[#F7F9F4] aspect-square mb-3.5">
-                <img
-                  src={cat.image}
-                  alt={cat.label}
-                  className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                />
-              </div>
-              <div className="flex items-start justify-between gap-2 px-1">
-                <div>
-                  <h3 className="font-display text-sm sm:text-base font-medium text-[#30362F] group-hover:text-[#355C36] transition">
-                    {cat.label}
-                  </h3>
-                  <p className="text-[11px] sm:text-xs text-[#858B80] mt-1 line-clamp-2 leading-relaxed">
-                    {cat.description}
-                  </p>
+              <button
+                onClick={() => onSelectCategory(cat.cuisine)}
+                className="w-full h-full p-3 sm:p-4 text-left flex flex-col bg-transparent"
+              >
+                <div className="rounded-2xl overflow-hidden bg-[#F7F9F4] aspect-square mb-3.5">
+                  <img
+                    src={cat.image}
+                    alt={cat.label}
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                  />
                 </div>
-                <span className="w-7 h-7 rounded-full bg-[#E9F2E3] text-[#355C36] flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-[#75B64A] group-hover:text-white transition">
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </div>
-            </button>
+                <div className="flex items-start justify-between gap-2 px-1">
+                  <div>
+                    <h3 className="font-display text-sm sm:text-base font-medium text-[#30362F] group-hover:text-[#355C36] transition">
+                      {cat.label}
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-[#858B80] mt-1 line-clamp-2 leading-relaxed">
+                      {cat.description}
+                    </p>
+                  </div>
+                  <span className="w-7 h-7 rounded-full bg-[#E9F2E3] text-[#355C36] flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-[#75B64A] group-hover:text-white transition">
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </button>
+            </SpotlightCard>
           ))}
         </div>
       </section>
@@ -258,20 +272,22 @@ export default function HomePage({
         >
           {featuredRestaurants.map((r) => (
             <div key={r.id} className="snap-start shrink-0 w-[280px] sm:w-[305px]">
-              <ReflectiveCard
-                engine="css"
-                flush
+              <SpotlightCard
                 theme="light"
-                glare={0.48}
-                enableTilt
-                tiltStrength={6}
-                width="100%"
-                height="100%"
-                radius={24}
+                spotlightColor="#75B64A"
+                intensity={0.42}
+                spotlightSize={280}
+                softness={0.75}
+                borderGlow={0.85}
+                proximity={90}
+                grain={0.04}
+                flare
+                style={{ '--spotlight-card-border': '#E9EDE5' } as React.CSSProperties}
+                className="group h-full rounded-3xl hover:-translate-y-0.5 transition duration-300"
               >
                 <button
                   onClick={() => onOpenRestaurant(r)}
-                  className="group w-full h-full bg-white/95 border border-[#E9EDE5] rounded-3xl overflow-hidden text-left flex flex-col"
+                  className="w-full h-full text-left flex flex-col bg-transparent"
                 >
               <div className="relative aspect-[4/3] bg-[#F7F9F4] overflow-hidden">
                 <DishImage
@@ -319,7 +335,7 @@ export default function HomePage({
                 </div>
               </div>
                 </button>
-              </ReflectiveCard>
+              </SpotlightCard>
             </div>
           ))}
         </div>
@@ -346,19 +362,21 @@ export default function HomePage({
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {popularDishes.slice(0, 8).map(({ dish, restaurant }) => (
-            <ReflectiveCard
+            <SpotlightCard
               key={dish.id}
-              engine="css"
-              flush
               theme="light"
-              glare={0.48}
-              enableTilt
-              tiltStrength={6}
-              width="100%"
-              height="100%"
-              radius={24}
+              spotlightColor="#75B64A"
+              intensity={0.42}
+              spotlightSize={260}
+              softness={0.75}
+              borderGlow={0.85}
+              proximity={90}
+              grain={0.04}
+              flare
+              style={{ '--spotlight-card-border': '#E9EDE5' } as React.CSSProperties}
+              className="group h-full rounded-3xl hover:-translate-y-0.5 transition duration-300"
             >
-              <div className="group h-full bg-white/95 border border-[#E9EDE5] rounded-3xl p-3 sm:p-4 flex flex-col">
+              <div className="h-full p-3 sm:p-4 flex flex-col">
               <button
                 onClick={() => onOpenRestaurant(restaurant)}
                 className="relative rounded-2xl overflow-hidden bg-[#F7F9F4] aspect-square mb-3.5 text-left"
@@ -415,7 +433,7 @@ export default function HomePage({
                 </div>
               </div>
               </div>
-            </ReflectiveCard>
+            </SpotlightCard>
           ))}
         </div>
       </section>
@@ -581,39 +599,51 @@ export default function HomePage({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {EDITORIAL_STORIES.map((story) => (
-            <article
+            <SpotlightCard
               key={story.id}
-              className="group bg-white border border-[#E9EDE5] rounded-3xl overflow-hidden shadow-card hover:shadow-lift transition duration-300 flex flex-col"
+              theme="light"
+              spotlightColor="#75B64A"
+              intensity={0.42}
+              spotlightSize={300}
+              softness={0.75}
+              borderGlow={0.85}
+              proximity={100}
+              grain={0.04}
+              flare
+              style={{ '--spotlight-card-border': '#E9EDE5' } as React.CSSProperties}
+              className="group rounded-3xl hover:-translate-y-0.5 transition duration-300"
             >
-              <div className="aspect-[4/3] overflow-hidden bg-[#F7F9F4]">
-                <img
-                  src={story.image}
-                  alt={story.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                />
-              </div>
-              <div className="p-6 flex flex-col flex-1">
-                <div className="flex items-center justify-between text-[11px] mb-2.5">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#E9F2E3] text-[#355C36] font-medium">
-                    {story.tag}
-                  </span>
-                  <span className="text-[#858B80]">{story.readTime}</span>
+              <article className="h-full flex flex-col">
+                <div className="aspect-[4/3] overflow-hidden bg-[#F7F9F4]">
+                  <img
+                    src={story.image}
+                    alt={story.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                  />
                 </div>
-                <h3 className="font-display text-lg font-medium text-[#30362F] leading-snug group-hover:text-[#355C36] transition">
-                  {story.title}
-                </h3>
-                <p className="text-xs sm:text-sm text-[#858B80] mt-2 leading-relaxed line-clamp-3">
-                  {story.excerpt}
-                </p>
-                <button
-                  onClick={() => onOpenView(story.action)}
-                  className="mt-auto pt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#355C36] hover:text-[#75B64A] transition"
-                >
-                  <span>{story.ctaLabel}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </article>
+                <div className="p-6 flex flex-col flex-1">
+                  <div className="flex items-center justify-between text-[11px] mb-2.5">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#E9F2E3] text-[#355C36] font-medium">
+                      {story.tag}
+                    </span>
+                    <span className="text-[#858B80]">{story.readTime}</span>
+                  </div>
+                  <h3 className="font-display text-lg font-medium text-[#30362F] leading-snug group-hover:text-[#355C36] transition">
+                    {story.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#858B80] mt-2 leading-relaxed line-clamp-3">
+                    {story.excerpt}
+                  </p>
+                  <button
+                    onClick={() => onOpenView(story.action)}
+                    className="mt-auto pt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#355C36] hover:text-[#75B64A] transition"
+                  >
+                    <span>{story.ctaLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </article>
+            </SpotlightCard>
           ))}
         </div>
       </section>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Clock,
@@ -14,6 +14,7 @@ import { Dish, Restaurant } from '../types';
 import { DietDot, LeafAccent } from './Botanicals';
 import DishImage from './DishImage';
 import ReflectiveCard from './ReflectiveCard';
+import SpotlightCard from './SpotlightCard';
 
 interface Props {
   restaurant: Restaurant;
@@ -204,19 +205,21 @@ export default function RestaurantDetailPage({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((d) => (
-            <ReflectiveCard
+            <SpotlightCard
               key={d.id}
-              engine="css"
-              flush
               theme="light"
-              glare={0.48}
-              enableTilt
-              tiltStrength={6}
-              width="100%"
-              height="100%"
-              radius={24}
+              spotlightColor="#75B64A"
+              intensity={0.42}
+              spotlightSize={270}
+              softness={0.75}
+              borderGlow={0.85}
+              proximity={90}
+              grain={0.04}
+              flare
+              style={{ '--spotlight-card-border': '#E9EDE5' } as React.CSSProperties}
+              className="group h-full rounded-3xl hover:-translate-y-0.5 transition duration-300"
             >
-              <div className="h-full bg-white/95 border border-[#E9EDE5] rounded-3xl p-4 flex flex-col">
+              <div className="h-full p-4 flex flex-col">
               <div className="relative rounded-2xl overflow-hidden bg-[#F7F9F4] aspect-[4/3] mb-3.5">
                 <DishImage
                   src={getDishImage(d)}
@@ -295,7 +298,7 @@ export default function RestaurantDetailPage({
                 </div>
               </div>
               </div>
-            </ReflectiveCard>
+            </SpotlightCard>
           ))}
         </div>
       )}
