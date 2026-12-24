@@ -37,6 +37,7 @@ import HomePage, { PopularDishItem } from './components/HomePage';
 import LatticeLoader from './components/LatticeLoader';
 import OrderTracker from './components/OrderTracker';
 import PillNav from './components/PillNav';
+import ReceiptPrinter, { buildReceiptFromOrders, ReceiptData } from './components/ReceiptPrinter';
 import RestaurantDetailPage from './components/RestaurantDetailPage';
 import RestaurantsPage from './components/RestaurantsPage';
 import StarBorder from './components/StarBorder';
@@ -191,6 +192,7 @@ export default function App() {
   // Orders & SSE
   const [orders, setOrders] = useState<Order[]>([]);
   const [sseConnected, setSseConnected] = useState(false);
+  const [autoReceipt, setAutoReceipt] = useState<ReceiptData | null>(null);
 
   // Genie chat & MCP trace
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -617,6 +619,7 @@ export default function App() {
           ? `Checkout ${order.checkout_id || order.id} placed (${placedOrders.length} restaurant orders)!`
           : `Order ${order.id} placed!`
       );
+      setAutoReceipt(buildReceiptFromOrders(placedOrders, order.checkout_id));
       setView('orders');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -731,12 +734,18 @@ export default function App() {
             const meta = res.metadata;
             if (meta?.confirmation_preview) setPreview(meta.confirmation_preview);
             if (meta?.order) {
+              const placed =
+                meta.order.restaurant_orders && meta.order.restaurant_orders.length > 0
+                  ? meta.order.restaurant_orders
+                  : [meta.order];
               setOrders((prev) => {
-                const exists = prev.some((o) => o.id === meta.order!.id);
-                return exists
-                  ? prev.map((o) => (o.id === meta.order!.id ? meta.order! : o))
-                  : [meta.order!, ...prev];
+                const byId = new Map(prev.map((o) => [o.id, o]));
+                for (const o of placed) byId.set(o.id, o);
+                const freshIds = new Set(placed.map((o) => o.id));
+                const rest = prev.filter((o) => !freshIds.has(o.id)).map((o) => byId.get(o.id)!);
+                return [...placed, ...rest];
               });
+              setAutoReceipt(buildReceiptFromOrders(placed, meta.order.checkout_id));
             }
             setMessages((prev) =>
               prev.map((m) =>
@@ -822,6 +831,7 @@ export default function App() {
     setCartError(null);
     setPreview(null);
     setOrders([]);
+    setAutoReceipt(null);
     setSelectedRest(null);
     setMenuDishes([]);
     setConversationId(null);
@@ -1872,6 +1882,9 @@ export default function App() {
               });
               setGroupInviteToken(null);
               window.history.replaceState({}, '', '/');
+              if (newOrders.length > 0) {
+                setAutoReceipt(buildReceiptFromOrders(newOrders, newOrders[0]?.checkout_id));
+              }
               setView('orders');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -2017,6 +2030,21 @@ export default function App() {
       <div className="relative z-10">
         <Footer onNavigate={navigate} onSelectCuisine={handleSelectCuisine} />
       </div>
+
+      {/* Automatic Thermal Receipt Printer after placing an order */}
+      {autoReceipt && (
+        <div
+          className="fixed inset-0 z-50 bg-[#1F271E]/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setAutoReceipt(null)}
+        >
+          <div
+            className="w-full max-w-md my-auto max-h-[92vh] overflow-y-auto px-2 py-4 rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ReceiptPrinter data={autoReceipt} onClose={() => setAutoReceipt(null)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
