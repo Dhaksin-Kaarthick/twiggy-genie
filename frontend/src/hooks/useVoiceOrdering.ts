@@ -815,8 +815,6 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
       startingRef.current = false;
     }
   }, [
-    fallbackEnabled,
-    fallbackReason,
     isAuthenticated,
     setErrorState,
     startFallbackRecording,
@@ -834,18 +832,46 @@ export function useVoiceOrdering(options: UseVoiceOrderingOptions = {}) {
           ? `${cleaned.slice(0, 320)}. Check the chat screen for full menu details.`
           : cleaned;
       try {
-        window.speechSynthesis.cancel();
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        const targetLang = toSpeechRecognitionLang(locale).toLowerCase();
+        const baseLang = targetLang.split('-')[0];
+        const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+        const matchedVoice =
+          voices.find((v) => v.lang.toLowerCase() === targetLang) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(`${baseLang}-`)) ||
+          voices.find((v) => v.default) ||
+          voices[0] ||
+          null;
+
         const utt = new SpeechSynthesisUtterance(textToRead);
-        utt.lang = toSpeechRecognitionLang(locale);
+        if (matchedVoice) {
+          utt.voice = matchedVoice;
+          utt.lang = matchedVoice.lang;
+        } else {
+          utt.lang = toSpeechRecognitionLang(locale);
+        }
         utt.rate = 1.02;
         utt.onerror = (ev) => {
           if (ev.error === 'canceled' || ev.error === 'interrupted') return;
-          if (mountedRef.current) {
-            setTtsError(`Text-to-speech could not play audio (${ev.error}).`);
+          if (!mountedRef.current) return;
+          const currentVoices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+          if (ev.error === 'synthesis-failed' && currentVoices.length === 0) {
+            setTtsError(
+              'No speech voices are available on this browser/device. Install a system voice (e.g. espeak-ng on Linux) or read replies in chat.'
+            );
+          } else if (ev.error === 'voice-unavailable' || ev.error === 'language-unavailable') {
+            setTtsError(
+              `No speech voice is installed for ${locale === 'hi-IN' ? 'Hindi' : 'English'} on this device.`
+            );
+          } else if (ev.error === 'not-allowed') {
+            setTtsError('Audio playback was blocked by the browser. Interact with the page and try again.');
+          } else {
+            setTtsError('Speech playback failed in this browser. Responses remain readable in chat.');
           }
         };
         setTtsError(null);
-        window.speechSynthesis.speak(utt);
+        synth.speak(utt);
       } catch {
         setTtsError('Text-to-speech failed in this browser.');
       }
